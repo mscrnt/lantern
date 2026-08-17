@@ -1,0 +1,405 @@
+# Study contract: wrn-msi-chan2019
+#
+# Reproduction of the flagship WRN/MSI synthetic-lethality claim of
+# Chan et al. 2019 (Nature 568:551-556) with LANTERN's pinned public data.
+# This file is the version-controlled study configuration; the pipeline
+# resolves it at run time and freezes the resolved copy into the run's
+# immutable config.yaml.
+#
+# GUARDRAILS AND VERDICT CRITERIA ARE PRE-REGISTERED. They were frozen before
+# any statistics ran and are never adjusted after seeing results. If WRN does
+# not come out rank 1, the verdict is reported honestly (ATTENUATED /
+# DISCORDANT); tuning parameters to force the expected answer is
+# falsification and strictly forbidden.
+
+schema_version: 1
+study_id: wrn-msi-chan2019
+slug: wrn-msi-chan2019
+title: "Reproduction: WRN is the top preferential dependency in MSI vs MSS cancer cell lines (Chan et al. 2019)"
+# Pre-registered seed for all randomized battery components (label
+# permutations). 2019-04-11 is the publication date of the target paper.
+seed: 20190411
+
+claim:
+  # Verified verbatim at https://pmc.ncbi.nlm.nih.gov/articles/PMC6580861/
+  verbatim: >-
+    Projects Achilles CRISPR/Cas9 and DRIVE each independently identified WRN,
+    encoding a RecQ DNA helicase, as the top preferential dependency in MSI
+    compared to MSS cell lines (Q values = 4.8x10-24 and 1.5x10-45,
+    respectively, Fig. 1c).
+  citation_key: chan2019
+  figure: "Fig. 1c"
+  published_cohorts:
+    crispr: { n_msi: 32, n_mss: 412 }   # Achilles arm of Fig. 1c
+    drive: { n_msi: 34, n_mss: 327 }    # DRIVE arm of Fig. 1c
+
+citations:
+  chan2019:
+    text: "Chan EM et al. WRN helicase is a synthetic lethal target in microsatellite unstable cancers. Nature 568(7753):551-556, 2019."
+    doi: 10.1038/s41586-019-1102-x
+    pmid: "30971823"
+    pmcid: PMC6580861
+    verified_at_url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6580861/
+  mcfarland2018:
+    text: "McFarland et al. Improved estimation of cancer dependencies from large-scale RNAi screens using model-based normalization and data integration. Nat Commun 9:4610, 2018."
+    doi: 10.1038/s41467-018-06916-5
+    pmid: "30389920"
+    verified_at_url: https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=TITLE%3A%22Improved%20estimation%20of%20cancer%20dependencies%20from%20large-scale%20RNAi%20screens%22&format=json&resultType=lite
+  ghandi2019:
+    text: "Ghandi et al. Next-generation characterization of the Cancer Cell Line Encyclopedia. Nature 569:503-508, 2019."
+    doi: null
+    pmid: null
+    pmcid: PMC6697103
+    verified_at_url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6697103/
+  depmap-24q4:
+    text: "DepMap Public 24Q4 release, Figshare article 27993248 (CC BY 4.0)."
+    doi: 10.25452/figshare.plus.27993248.v1
+    verified_at_url: https://doi.org/10.25452/figshare.plus.27993248.v1
+  demeter2-v6:
+    text: "DEMETER2 data (v6), Figshare article 6025238 (CC BY 4.0). The pinned DRIVE files are byte-identical (same Figshare file ids and md5s) to the v4 archive cited by Chan et al. 2019 (DOI 10.6084/m9.figshare.6025238.v4)."
+    doi: 10.6084/m9.figshare.6025238.v6
+    verified_at_url: https://doi.org/10.6084/m9.figshare.6025238.v6
+  behan2019:
+    text: "Behan et al. Prioritization of cancer therapeutic targets using CRISPR-Cas9 screens. Nature, 2019."
+    doi: 10.1038/s41586-019-1103-9
+    pmid: "30971826"
+    verified_at_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A30971826&format=json&resultType=core&pageSize=1"
+    note: "UNVERIFIED-FULLTEXT: not open access; only the title/abstract-level record was verifiable."
+
+# Declared deltas from the original study. These appear as a table in the
+# report IMMEDIATELY after the claim — never in a footnote.
+declared_deltas:
+  - delta_class: data_version
+    arm: crispr
+    description: >-
+      The paper's Achilles arm used DepMap 18Q4 Avana CERES gene-effect scores;
+      this study uses DepMap Public 24Q4 CRISPRGeneEffect (Chronos). Cohort
+      sizes, exact Q values, and per-line scores will differ; the per-line
+      concordance check quantifies this delta. Expect ranking to reproduce,
+      exact Q values NOT to.
+  - delta_class: statistic
+    arm: both
+    description: >-
+      The paper used limma empirical-Bayes moderated t-statistics with
+      Benjamini-Hochberg correction (verbatim from its methods); this study
+      uses per-gene Welch two-sided t-tests with Benjamini-Hochberg across the
+      full tested family per arm. Expect ranking to reproduce, exact Q values
+      NOT to.
+  - delta_class: statistic
+    arm: both
+    description: >-
+      The paper's lineage-restricted confirmation used a Wilcoxon rank-sum
+      test (P = 4.2e-13, MSI n=37 vs MSS n=91); this study uses Welch's t-test
+      for the same contrast.
+  - delta_class: statistic
+    arm: both
+    description: >-
+      The paper tested the full screened gene family; this study applies its
+      pre-registered coverage guardrails (minimum models per arm, maximum
+      missing fraction per arm) before Benjamini-Hochberg, so the BH family
+      differs and LANTERN's FDR values are not comparable in principle to any
+      published FDR value. Per-arm tested-family sizes are reported with the
+      results.
+  - delta_class: scope
+    arm: crispr
+    description: >-
+      RECQL4 is absent from the pinned 24Q4 CRISPRGeneEffect matrix (verified
+      before the run), so one of the four published RecQ-helicase negative
+      controls is UNTESTABLE in the CRISPR arm. It is reported explicitly,
+      never silently dropped; its presence in the DRIVE arm is checked and
+      reported either way.
+  - delta_class: scope
+    arm: study
+    description: >-
+      Two evidence layers of the paper are out of the pre-registered scope and
+      reported as untested: the microsatellite-deletion correlation
+      (rho = -0.74; the deletion-burden instrument behind it was not validated
+      or pinned as an analysis input of this study) and the Behan et al. 2019
+      corroboration (not open access; title/abstract-level mention only,
+      UNVERIFIED-FULLTEXT).
+
+# MSI labels: ORIGINAL instrument of the paper — no substitution.
+label_instrument:
+  name: "Chan et al. 2019 Supplementary Table 1, column CCLE_MSI"
+  substitution: none
+  key_column: CCLE_ID
+  label_column: CCLE_MSI
+  msi_value: MSI
+  mss_value: MSS
+  excluded_values: ["indeterminate", "NA"]   # excluded with counts reported
+  upstream_validation: >-
+    Ghandi et al. 2019 CCLE Supplementary Table 7 (CCLE.MSI.call in
+    {inferred-MSI, inferred-MSS, undetermined}) is the upstream
+    same-instrument record; 1330/1330 concordant with Chan CCLE_MSI at
+    retrieval, and carries depMapID for the direct ModelID join.
+  cross_check:
+    instrument: "MSIsensor2 MSIScore (DepMap 24Q4 OmicsSignatures.csv)"
+    role: cross-check-only
+    score_column: MSIScore
+    thresholds: [10, 20, 30]
+
+arms:
+  crispr:
+    display_name: "Arm A - CRISPR (Project Achilles, DepMap Public 24Q4 Chronos)"
+    adapter: depmap
+    dataset_id: crispr-gene-effect
+    score_units: "Chronos gene-effect units"
+    join:
+      primary: "Ghandi Suppl Table 7 depMapID -> DepMap ModelID"
+      validation: >-
+        Chan CCLE_ID -> Model.csv CCLEName -> ModelID; disagreements between
+        the two joins are excluded and reported explicitly.
+      fallback: >-
+        Lines absent from Ghandi Suppl Table 7 use the CCLEName join;
+        per-path counts are reported.
+    published_q_note: >-
+      Published Q = 4.8e-24 (limma moderated t on 18Q4 CERES). The Q value is
+      a declared method/data delta, NOT a verdict target.
+    published_cohort_note: >-
+      differences are the declared data-version delta: DepMap 24Q4 carries
+      more screened, labeled lines ({n_msi}/{n_mss} here) than the paper's
+      18Q4 screen set ({published_n_msi}/{published_n_mss})
+  drive:
+    display_name: "Arm B - RNAi (Project DRIVE, DEMETER2 v6 D2 scores)"
+    adapter: demeter2
+    dataset_id: d2-drive
+    score_units: "DEMETER2 gene-dependency units"
+    join:
+      primary: >-
+        Chan CCLE_ID -> DRIVE matrix CCLE cell-line name (identical key space;
+        zero data-version delta vs the archive Chan cited).
+      validation: >-
+        ModelID attached via Model.csv CCLEName where mappable (lineage
+        reporting only; unmapped lines keep lineage 'unknown').
+    published_q_note: >-
+      Published Q = 1.5e-45 (limma moderated t on the same DRIVE data
+      version). The Q value is a declared method delta, NOT a verdict target.
+    published_cohort_note: >-
+      differences reflect matrix-level vs per-gene counts, not a data delta
+      (Arm B has none): {n_msi}/{n_mss} counts labeled lines present anywhere
+      in the DRIVE matrix, while Fig. 1c's {published_n_msi}/{published_n_mss}
+      is the per-gene {claim_gene} cohort after per-line missingness, which
+      this run matches exactly ({claim_gene} n={claim_n_msi}/{claim_n_mss};
+      see per-arm results)
+
+# FROZEN pre-registered guardrails (set before any statistics ran).
+guardrails:
+  min_models_per_arm: 10                # per gene, per cohort arm
+  max_missing_fraction_per_arm: 0.2     # drop genes with >20% missing in either arm
+  hit_q_threshold: 0.05
+  hit_min_abs_mean_difference: 0.2      # gene-effect units
+  confidence_level: 0.95
+  ranking_note: >-
+    Primary ranking: mean difference (MSI - MSS) ascending — most negative
+    first — among hits (q < hit_q_threshold AND |mean difference| >=
+    hit_min_abs_mean_difference), tie-broken by q ascending then gene symbol.
+    q is the secondary filter, never the primary ranking key. rank_by_q
+    (q ascending over all tested genes) is also reported because the paper
+    ranked by Q value.
+
+falsification:
+  expected_top_gene: WRN
+  # BLM/RECQL/RECQL5 expected NON-selective. RECQL4 is verified ABSENT from
+  # the pinned 24Q4 CRISPR matrix -> UNTESTABLE in the crispr arm (must be
+  # reported, never silently dropped); its presence in the drive arm is
+  # checked and reported either way.
+  negative_controls: [BLM, RECQL, RECQL4, RECQL5]
+  permutations:
+    n_iterations: 1000
+    lineage_preserving: true   # the drop vs naive permutation quantifies lineage confounding
+  restricted:
+    # Chan's verified lineage-restricted confirmation: colorectal +
+    # endometrial + gastric + ovarian (MSI n=37 vs MSS n=91, P=4.2e-13,
+    # Wilcoxon there; Welch here — declared delta).
+    lineages: [colorectal, endometrial, gastric, ovarian]
+    family:
+      # BH restricted to the PRE-SPECIFIED family:
+      # {pan-cancer top-10 by the primary ranking} UNION always_include.
+      pan_cancer_top_n: 10
+      always_include: [WRN, RPL22L1, BLM, RECQL, RECQL5]
+
+lineage_mapping:
+  source_column: OncotreeLineage
+  read_from: >-
+    data/raw/depmap/depmap-public-24q4/Model.csv (DepMap Public 24Q4, md5
+    675210d17675f3517b0ce39a3c274f16); values below were read from the actual
+    file on 2026-08-16, not assumed. The pipeline re-validates at run time
+    that every mapped value exists in the file and records the observed value
+    counts in the frozen run config.
+  values:
+    colorectal: Bowel
+    endometrial: Uterus
+    gastric: Esophagus/Stomach
+    ovarian: Ovary/Fallopian Tube
+  note: >-
+    OncotreeLineage is broader than Chan's terms: 'Bowel' includes
+    non-colorectal bowel lines and 'Esophagus/Stomach' includes esophageal
+    lines. These are the closest lineage values actually present in the
+    pinned Model.csv.
+
+concordance:
+  # Same pinned data version as the paper's DRIVE arm: near-perfect agreement
+  # expected; a material mismatch means OUR pipeline has a bug, so the run
+  # halts instead of reporting.
+  - arm: drive
+    gene: WRN
+    chan_column: DRIVE_WRN_D2
+    halt_below_pearson: 0.99
+  # 18Q4 Avana CERES (published per-line scores) vs 24Q4 Chronos (ours):
+  # quantifies the declared data-version delta honestly. Report only, no halt.
+  - arm: crispr
+    gene: WRN
+    chan_column: CRISPR_WRN_CERES
+    halt_below_pearson: null
+
+anomaly_checks:
+  - check_id: fig1c-achilles-cohort-counts
+    chan_column: CRISPR_WRN_CERES
+    published_n_msi: 32
+    published_n_mss: 412
+    note: >-
+      Known upstream anomaly to investigate and report: Chan Supp Table 1 rows
+      with non-NA CRISPR_WRN_CERES give MSS n=413 vs Fig 1c's 412 (MSI 32
+      matches). The outcome goes in Negative/untested evidence.
+  - check_id: fig1c-drive-cohort-counts
+    chan_column: DRIVE_WRN_D2
+    published_n_msi: 34
+    published_n_mss: 327
+    note: >-
+      Expected to match Fig 1c exactly (34/327): same instrument and same
+      pinned data version.
+
+# MECHANICAL verdict criteria (fixed rule logic per kind lives in
+# lantern.reproduce.verdicts; only parameters live here). The CRISPR Q value
+# is a method/data delta, NOT a verdict target. The effect-size magnitude has
+# NO published value (Fig-1c-axis only) and is never inferred from figures,
+# so the rank claims can never earn REPRODUCED-MAGNITUDE.
+verdict_targets:
+  - target_id: wrn-top-crispr
+    kind: rank_primary
+    arm: crispr
+    gene: WRN
+    expected_rank: 1
+    expected_direction: negative
+    description: "WRN is the top MSI-preferential dependency in the CRISPR arm."
+    published: >-
+      Top preferential dependency in MSI vs MSS, Project Achilles CRISPR
+      (Chan et al. 2019 Fig. 1c; published Q = 4.8e-24 is a declared
+      method/data delta, not a target).
+  - target_id: wrn-top-drive
+    kind: rank_primary
+    arm: drive
+    gene: WRN
+    expected_rank: 1
+    expected_direction: negative
+    description: "WRN is the top MSI-preferential dependency in the DRIVE arm."
+    published: >-
+      Top preferential dependency in MSI vs MSS, Project DRIVE RNAi
+      (Chan et al. 2019 Fig. 1c; published Q = 1.5e-45 is a declared method
+      delta, not a target).
+  - target_id: rpl22l1-second-crispr
+    kind: rank_by_q
+    arm: crispr
+    gene: RPL22L1
+    expected_rank: 2
+    expected_direction: negative
+    description: "RPL22L1 is the second most significant MSI-preferential dependency (CRISPR arm)."
+    published: >-
+      Second most significant preferential dependency in the CRISPR arm
+      (Chan et al. 2019, verified claim).
+  - target_id: drive-per-line-concordance
+    kind: per_line_concordance
+    arm: drive
+    gene: WRN
+    min_pearson: 0.99
+    max_mean_abs_diff: 0.05
+    min_n: 100
+    description: "Our per-line DRIVE WRN scores match the per-line values published in Chan Supp Table 1."
+    published: >-
+      Per-line DRIVE_WRN_D2 scores in Chan et al. 2019 Supplementary Table 1
+      (same pinned DEMETER2 data version, so a quantitative per-line match is
+      testable).
+  - target_id: wrn-restricted-crispr
+    kind: restricted_direction
+    arm: crispr
+    gene: WRN
+    expected_direction: negative
+    description: "WRN MSI-preferential dependency holds within MSI-predominant lineages (CRISPR arm)."
+    published: >-
+      Within colorectal + endometrial + gastric + ovarian lines, Chan et al.
+      2019 report MSI n=37 vs MSS n=91, P = 4.2e-13 (Wilcoxon rank-sum; we
+      use Welch's t — declared delta).
+  - target_id: wrn-restricted-drive
+    kind: restricted_direction
+    arm: drive
+    gene: WRN
+    expected_direction: negative
+    description: "WRN MSI-preferential dependency holds within MSI-predominant lineages (DRIVE arm)."
+    published: >-
+      Same lineage-restricted contrast in the DRIVE arm; the paper's
+      lineage-restricted P value is not arm-resolved, so only direction and
+      family-BH significance are targeted.
+  - target_id: ms-deletion-correlation
+    kind: untestable
+    description: "Correlation between WRN dependency and microsatellite deletion burden."
+    published: "Published rho = -0.74 (Chan et al. 2019)."
+    reason: >-
+      Out of the pre-registered study scope: no verdict criteria were declared
+      for this claim before analysis, and the microsatellite-deletion-burden
+      instrument behind the published rho was not validated or pinned as an
+      analysis input. Reported as an untested evidence layer.
+  - target_id: behan2019-corroboration
+    kind: untestable
+    description: "Independent corroboration of the WRN/MSI dependency by Behan et al. 2019."
+    published: >-
+      Behan et al. 2019 (Nature, DOI 10.1038/s41586-019-1103-9) is cited as
+      corroborating; only a title/abstract-level mention was verifiable.
+    reason: >-
+      Not open access: full text, figures, and supplements unavailable
+      (UNVERIFIED-FULLTEXT). No quantitative claim available to test against
+      pinned data.
+
+limitations:
+  - >-
+    Cancer cell lines only: no human tumor validation and no experimental
+    drug-response validation are part of this run.
+  - >-
+    Statistic delta: Welch's t-test + BH here vs limma empirical-Bayes
+    moderated t + BH in the paper; exact Q values are not expected to match.
+  - >-
+    Data-version delta in the CRISPR arm: DepMap 24Q4 Chronos vs the paper's
+    18Q4 Avana CERES (different cell-line set, screen processing, and scoring
+    algorithm).
+  - >-
+    MSI status correlates strongly with gastrointestinal/endometrial lineage
+    and LANTERN has no covariate adjustment; only design-based controls are
+    used (lineage-restricted stage and lineage-preserving permutation).
+  - >-
+    The label instrument is the paper's own 2019 supplement: cell lines
+    screened after 2019 have no CCLE_MSI label and are excluded from cohorts,
+    which shrinks the usable 24Q4 cohort.
+  - >-
+    No published effect-size value exists for the claim (Fig-1c axis only),
+    so the rank claims can never earn REPRODUCED-MAGNITUDE and magnitudes are
+    never inferred from figures.
+
+negative_untested:
+  - >-
+    RECQL4 negative control is UNTESTABLE in the CRISPR arm: the gene is
+    absent from the pinned 24Q4 CRISPRGeneEffect matrix (verified before the
+    run; the battery reports its presence in the DRIVE arm either way).
+  - >-
+    Microsatellite-deletion correlation layer (published rho = -0.74)
+    untested: out of the pre-registered scope; the deletion-burden instrument
+    was not validated or pinned as an analysis input of this study.
+  - >-
+    Behan et al. 2019 corroboration untested: not open access;
+    title/abstract-level mention only (UNVERIFIED-FULLTEXT).
+  - >-
+    Fig 1c cohort-count anomaly (published MSS n=412 vs 413 label-bearing
+    rows with CRISPR scores in the paper's own supplement): the anomaly check
+    in this run reports the observed counts; the identity of the one
+    discrepant line is not determinable from the pinned data.
+  - >-
+    Drug-sensitivity and human-tumor evidence layers are untested in this
+    study.

@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use LANTERN or its study outputs, please cite it as below, and cite the underlying data sources (DepMap, DEMETER2, PRISM, and the original publications) per their own licenses."
+title: "LANTERN: Learning-Assisted Network for Tumor Evidence, Research, and Nomination"
+type: software
+authors:
+  - alias: mscrnt
+repository-code: "https://github.com/mscrnt/lantern"
+license: Apache-2.0
+keywords:
+  - cancer-dependency
+  - reproducibility
+  - DepMap
+  - synthetic-lethality
+  - microsatellite-instability
+  - hypothesis-generation
+abstract: >-
+  LANTERN is a local-first computational cancer-research platform for
+  discovering, reproducing, and ranking testable hypotheses from public
+  biomedical datasets, with first-class provenance, pre-registered
+  guardrails, and adversarially reviewed study reports. It generates
+  computationally supported candidates for investigation; it does not
+  produce clinical claims.

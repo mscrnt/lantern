@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Environment / secrets — never commit credentials
+.env
+.env.*
+!.env.example
+
+# Research data — never commit datasets (recreate via adapters)
+data/raw/*
+data/processed/*
+data/cache/*
+data/results/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/cache/.gitkeep
+!data/results/.gitkeep
+
+# Run outputs — reproducible from config; not committed
+runs/*
+!runs/.gitkeep
+
+# Notebooks
+.ipynb_checkpoints/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

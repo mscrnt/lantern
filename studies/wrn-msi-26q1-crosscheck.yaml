@@ -1,0 +1,419 @@
+# Study contract: wrn-msi-26q1-crosscheck
+#
+# UNPINNED CROSS-CHECK (ADR-0008 Track 2) — a ROBUSTNESS CHECK, not a new
+# reproduction anchor. It tests whether LANTERN's pinned WRN/MSI result
+# (study 0001, run 2026-08-17-wrn-msi-chan2019-002, commit 74b61db) and
+# Chan et al. 2019's headline claim hold on the newest DepMap data
+# (Public 26Q1, portal-only, unpinnable). It CORROBORATES but never replaces
+# the pinned anchor; its outputs are stability findings about existing
+# claims — no new biological claims.
+#
+# It also closes a known gap: RECQL4, UNTESTABLE in the pinned 24Q4 CRISPR
+# arm (absent from the matrix), IS present in 26Q1 (verified at acquisition),
+# so Chan's fourth RecQ negative control becomes testable.
+#
+# GUARDRAILS AND VERDICT CRITERIA ARE PRE-REGISTERED and identical to study
+# 0001's frozen values wherever they exist there; the stability and
+# cross-release thresholds below are LANTERN-chosen, pre-registered here
+# before any statistic runs, and never adjusted after seeing results. If WRN
+# does not hold on 26Q1, that is the finding and it is reported honestly —
+# a DISCORDANT robustness check is scientifically important, not a failure.
+
+schema_version: 1
+study_id: wrn-msi-26q1-crosscheck
+slug: wrn-msi-26q1-crosscheck
+title: "Robustness check (UNPINNED 26Q1 cross-check): does the pinned WRN/MSI dependency result hold on DepMap Public 26Q1?"
+# Pre-registered seed for all randomized battery components (label
+# permutations), fixed by this study's contract.
+seed: 20260317
+
+# ADR-0008 data-track declaration: this banner is rendered near the top of
+# every report surface.
+data_track:
+  track: unpinned-cross-check
+  banner: >-
+    UNPINNED CROSS-CHECK (ADR-0008 Track 2). This study is anchored to an
+    UNPINNABLE source: DepMap Public 26Q1 is portal-only, with no version
+    DOI, no stable auth-free URLs, and no publisher-published checksums; the
+    recorded md5s are server-supplied GCS values captured at retrieval
+    (data/raw/depmap/depmap-public-26q1-unpinned/RETRIEVAL.txt). Its results
+    carry a weaker provenance class than anchored results. It CORROBORATES
+    but never replaces the pinned anchor (study 0001, DepMap Public 24Q4,
+    run 2026-08-17-wrn-msi-chan2019-002, commit 74b61db), and its outputs
+    are stability findings about existing claims — no new biological claims.
+
+claim:
+  # Verified verbatim at https://pmc.ncbi.nlm.nih.gov/articles/PMC6580861/
+  # (study 0001's dossier). This study re-tests the Achilles/CRISPR side of
+  # the claim on 26Q1; the DRIVE side has no 26Q1 counterpart and is NOT
+  # re-run (declared scope delta below).
+  verbatim: >-
+    Projects Achilles CRISPR/Cas9 and DRIVE each independently identified WRN,
+    encoding a RecQ DNA helicase, as the top preferential dependency in MSI
+    compared to MSS cell lines (Q values = 4.8x10-24 and 1.5x10-45,
+    respectively, Fig. 1c).
+  citation_key: chan2019
+  figure: "Fig. 1c"
+  published_cohorts:
+    crispr: { n_msi: 32, n_mss: 412 }   # Achilles arm of Fig. 1c
+
+citations:
+  chan2019:
+    text: "Chan EM et al. WRN helicase is a synthetic lethal target in microsatellite unstable cancers. Nature 568(7753):551-556, 2019."
+    doi: 10.1038/s41586-019-1102-x
+    pmid: "30971823"
+    pmcid: PMC6580861
+    verified_at_url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6580861/
+  ghandi2019:
+    text: "Ghandi et al. Next-generation characterization of the Cancer Cell Line Encyclopedia. Nature 569:503-508, 2019."
+    doi: null
+    pmid: null
+    pmcid: PMC6697103
+    verified_at_url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6697103/
+  depmap-24q4:
+    text: "DepMap Public 24Q4 release, Figshare article 27993248 (CC BY 4.0). The PINNED ANCHOR of study 0001; this study's cross-release reference."
+    doi: 10.25452/figshare.plus.27993248.v1
+    verified_at_url: https://doi.org/10.25452/figshare.plus.27993248.v1
+  depmap-26q1:
+    text: "DepMap Public 26Q1 release, DepMap portal (portal-only; isLatest at retrieval, 2026-08-17)."
+    doi: null
+    verified_at_url: https://depmap.org/portal/data_page/?tab=allData
+    note: >-
+      UNPINNED (ADR-0008 Track 2): no version DOI, no stable auth-free URLs,
+      no publisher-published checksums. Integrity evidence is the
+      server-supplied GCS md5s (etag == x-goog-hash) captured at retrieval
+      and matched against local bytes, recorded with canonical object paths
+      and generations in
+      data/raw/depmap/depmap-public-26q1-unpinned/RETRIEVAL.txt.
+
+# Declared deltas from the original study AND from the pinned anchor. These
+# appear as a table in the report IMMEDIATELY after the claim.
+declared_deltas:
+  - delta_class: data_version
+    arm: crispr
+    description: >-
+      The paper's Achilles arm used DepMap 18Q4 Avana CERES gene-effect
+      scores; this study uses DepMap Public 26Q1 CRISPRGeneEffect (Chronos),
+      an UNPINNED portal-only release (ADR-0008 Track 2) with 1,208 models x
+      18,531 genes verified at acquisition. Expect ranking to reproduce,
+      exact Q values NOT to. The per-line concordance check vs the paper's
+      published CERES column quantifies this delta.
+  - delta_class: data_version
+    arm: crispr
+    description: >-
+      Relative to the PINNED anchor (study 0001, DepMap Public 24Q4): Chronos
+      re-fit on more screened lines. Quantified internally by the
+      cross-release per-line WRN concordance stage against the anchor's
+      processed 24Q4 Parquet (expected high but NOT 1.0; no halt gate).
+  - delta_class: statistic
+    arm: crispr
+    description: >-
+      The paper used limma empirical-Bayes moderated t-statistics with
+      Benjamini-Hochberg correction; this study uses per-gene Welch two-sided
+      t-tests with Benjamini-Hochberg across the full tested family —
+      identical frozen machinery to studies 0001/0002. Expect ranking to
+      reproduce, exact Q values NOT to.
+  - delta_class: statistic
+    arm: crispr
+    description: >-
+      The paper tested the full screened gene family; this study applies its
+      pre-registered coverage guardrails (minimum models per arm, maximum
+      missing fraction per arm) before Benjamini-Hochberg, so the BH family
+      differs and LANTERN's FDR values are not comparable in principle to any
+      published FDR value. Per-arm tested-family sizes are reported with the
+      results.
+  - delta_class: scope
+    arm: study
+    description: >-
+      Single-arm cross-check: the DRIVE RNAi side of Chan's two-screen claim
+      is NOT re-run here — Project DRIVE has no 26Q1 counterpart, and study
+      0001's pinned Arm B result (zero data delta vs the archive Chan cited)
+      stands as the reproduction of record for that side.
+  - delta_class: scope
+    arm: crispr
+    description: >-
+      Label coverage shrinks relative to the 26Q1 matrix: the label
+      instrument is the paper's 2019 supplement, so cell lines screened after
+      2019 carry no CCLE_MSI label and are EXCLUDED-UNLABELED, with the count
+      reported prominently in cohort construction.
+
+# MSI labels: identical ORIGINAL instrument as study 0001 — no substitution.
+label_instrument:
+  name: "Chan et al. 2019 Supplementary Table 1, column CCLE_MSI"
+  substitution: none
+  key_column: CCLE_ID
+  label_column: CCLE_MSI
+  msi_value: MSI
+  mss_value: MSS
+  excluded_values: ["indeterminate", "NA"]   # excluded with counts reported
+  upstream_validation: >-
+    Ghandi et al. 2019 CCLE Supplementary Table 7 (CCLE.MSI.call in
+    {inferred-MSI, inferred-MSS, undetermined}) is the upstream
+    same-instrument record; 1330/1330 concordant with Chan CCLE_MSI at
+    retrieval, and carries depMapID for the direct ModelID join (validated
+    against the 26Q1 Model.csv with CCLEName cross-join and stale-ID
+    exclusion, all counts reported).
+  cross_check:
+    instrument: >-
+      MSIsensor2-class MSIScore (DepMap 26Q1 OmicsGlobalSignatures.csv,
+      IsDefaultEntryForModel == Yes — one row per model, 1,968 default-entry
+      ModelIDs verified at acquisition)
+    role: cross-check-only
+    score_column: MSIScore
+    thresholds: [10, 20, 30]
+
+arms:
+  crispr:
+    display_name: "Arm A' - CRISPR (DepMap Public 26Q1 Chronos, UNPINNED cross-check)"
+    adapter: depmap-26q1-unpinned
+    dataset_id: crispr-gene-effect
+    score_units: "Chronos gene-effect units"
+    join:
+      primary: "Ghandi Suppl Table 7 depMapID -> DepMap 26Q1 ModelID"
+      validation: >-
+        Chan CCLE_ID -> 26Q1 Model.csv CCLEName -> ModelID; disagreements
+        between the two joins are excluded and reported explicitly.
+      fallback: >-
+        Lines absent from Ghandi Suppl Table 7 use the CCLEName join;
+        per-path counts are reported.
+    published_q_note: >-
+      Published Q = 4.8e-24 (limma moderated t on 18Q4 CERES). The Q value is
+      a declared method/data delta, NOT a verdict target.
+    published_cohort_note: >-
+      differences are the declared data-version delta: DepMap 26Q1 carries
+      more screened, labeled lines ({n_msi}/{n_mss} here) than the paper's
+      18Q4 screen set ({published_n_msi}/{published_n_mss}); label coverage
+      nevertheless shrinks relative to the 26Q1 matrix itself, because
+      post-2019 lines carry no CCLE_MSI label (EXCLUDED-UNLABELED counts in
+      cohort construction)
+
+# FROZEN pre-registered guardrails — identical to studies 0001/0002.
+guardrails:
+  min_models_per_arm: 10                # per gene, per cohort arm
+  max_missing_fraction_per_arm: 0.2     # drop genes with >20% missing in either arm
+  hit_q_threshold: 0.05
+  hit_min_abs_mean_difference: 0.2      # gene-effect units
+  confidence_level: 0.95
+  ranking_note: >-
+    Primary ranking: mean difference (MSI - MSS) ascending — most negative
+    first — among hits (q < hit_q_threshold AND |mean difference| >=
+    hit_min_abs_mean_difference), tie-broken by q ascending then gene symbol.
+    q is the secondary filter, never the primary ranking key. rank_by_q
+    (q ascending over all tested genes) is also reported because the paper
+    ranked by Q value.
+
+falsification:
+  expected_top_gene: WRN
+  # All FOUR published RecQ negative controls are testable on 26Q1: RECQL4,
+  # absent from the pinned 24Q4 matrix (UNTESTABLE there), is present as
+  # 'RECQL4 (9401)' (verified at acquisition).
+  negative_controls: [BLM, RECQL, RECQL4, RECQL5]
+  permutations:
+    n_iterations: 1000
+    lineage_preserving: true   # the drop vs naive permutation quantifies lineage confounding
+  restricted:
+    # Same design-based lineage control as study 0001 (declared Welch delta
+    # vs Chan's Wilcoxon there; reported in the battery, not a verdict target
+    # of this cross-check).
+    lineages: [colorectal, endometrial, gastric, ovarian]
+    family:
+      # BH restricted to the PRE-SPECIFIED family:
+      # {pan-cancer top-10 by the primary ranking} UNION always_include.
+      # RECQL4 joins the family here because it is testable on 26Q1.
+      pan_cancer_top_n: 10
+      always_include: [WRN, RPL22L1, BLM, RECQL, RECQL4, RECQL5]
+
+lineage_mapping:
+  source_column: OncotreeLineage
+  read_from: >-
+    data/raw/depmap/depmap-public-26q1-unpinned/Model.csv (DepMap Public
+    26Q1, server-verified md5 a15d75dffcc5219111ca39598948df9a); values below
+    were read from the actual file on 2026-08-17, not assumed. The pipeline
+    re-validates at run time that every mapped value exists in the file and
+    records the observed value counts in the frozen run config.
+  values:
+    colorectal: Bowel
+    endometrial: Uterus
+    gastric: Esophagus/Stomach
+    ovarian: Ovary/Fallopian Tube
+  note: >-
+    OncotreeLineage is broader than Chan's terms: 'Bowel' includes
+    non-colorectal bowel lines and 'Esophagus/Stomach' includes esophageal
+    lines. These are the closest lineage values actually present in the 26Q1
+    Model.csv.
+
+concordance:
+  # 18Q4 Avana CERES (the paper's published per-line scores) vs 26Q1 Chronos
+  # (ours): quantifies the declared published-data delta. Report only, no
+  # halt — there is no same-data-version pairing in this study.
+  - arm: crispr
+    gene: WRN
+    chan_column: CRISPR_WRN_CERES
+    halt_below_pearson: null
+
+# Cross-release per-line concordance: OUR 26Q1 WRN scores vs OUR pinned 24Q4
+# processed Parquet (deterministic, on disk — preferred over re-reading the
+# pinned run's results copies). Internal robustness metric; no halt gate.
+cross_release:
+  reference_release: "DepMap Public 24Q4 (pinned anchor of study 0001; run 2026-08-17-wrn-msi-chan2019-002)"
+  reference_parquet: processed/depmap/24q4/crispr_gene_effect.parquet
+  key_column: ModelID
+  arm: crispr
+  genes: [WRN]
+  note: >-
+    The reference is LANTERN's own md5-verified 24Q4 processed import — the
+    same artifact the pinned run analyzed. Expected high but NOT 1.0: Chronos
+    is re-fit on more lines in 26Q1. Shared ModelIDs only; r and n reported.
+
+anomaly_checks: []
+# The 412-vs-413 Fig 1c cohort-count anomaly is a property of the label
+# instrument, investigated and reported by study 0001; it is not re-litigated
+# here (same instrument, same table — see negative_untested).
+
+# MECHANICAL verdict criteria (fixed rule logic per kind lives in
+# lantern.reproduce.verdicts; only parameters live here). TWO VOCABULARIES
+# per ADR-0012: published-claim targets use REPRODUCED-* / ATTENUATED /
+# DISCORDANT / UNTESTABLE; internal-control targets (LANTERN vs LANTERN's own
+# pinned results) use DIRECTION-HOLDS / DIRECTION-WEAK / DIRECTION-FAILS /
+# UNTESTABLE and can never read as reproductions.
+verdict_targets:
+  - target_id: chan-wrn-top-26q1
+    kind: rank_primary
+    arm: crispr
+    gene: WRN
+    expected_rank: 1
+    expected_direction: negative
+    description: "Chan's claim tested on 26Q1: WRN is the top MSI-preferential dependency (CRISPR, unpinned cross-check)."
+    published: >-
+      Top preferential dependency in MSI vs MSS, Project Achilles CRISPR
+      (Chan et al. 2019 Fig. 1c; published Q = 4.8e-24 is a declared
+      method/data delta, not a target). Tested here on UNPINNED 26Q1 data;
+      the pinned verdict of study 0001 remains the anchor.
+  - target_id: recql4-negative-control-26q1
+    kind: negative_control
+    arm: crispr
+    gene: RECQL4
+    description: "RECQL4 negative control, NEWLY TESTABLE on 26Q1 (absent from the pinned 24Q4 matrix)."
+    published: >-
+      Chan et al. 2019 (verified statement): none of the other four RecQ
+      helicases were preferentially essential with MSI. RECQL4 was
+      UNTESTABLE in study 0001's CRISPR arm (absent from the 24Q4 matrix);
+      26Q1 carries 'RECQL4 (9401)', so the fourth RecQ negative control
+      becomes testable.
+  - target_id: blm-negative-control-26q1
+    kind: negative_control
+    arm: crispr
+    gene: BLM
+    description: "BLM negative control re-checked on 26Q1 under the same criterion."
+    published: >-
+      Chan et al. 2019 (verified statement): none of the other four RecQ
+      helicases were preferentially essential with MSI — re-checked as a
+      family (BLM/RECQL/RECQL5) under the same criterion as RECQL4.
+  - target_id: recql-negative-control-26q1
+    kind: negative_control
+    arm: crispr
+    gene: RECQL
+    description: "RECQL negative control re-checked on 26Q1 under the same criterion."
+    published: >-
+      Chan et al. 2019 (verified statement): none of the other four RecQ
+      helicases were preferentially essential with MSI — re-checked as a
+      family (BLM/RECQL/RECQL5) under the same criterion as RECQL4.
+  - target_id: recql5-negative-control-26q1
+    kind: negative_control
+    arm: crispr
+    gene: RECQL5
+    description: "RECQL5 negative control re-checked on 26Q1 under the same criterion."
+    published: >-
+      Chan et al. 2019 (verified statement): none of the other four RecQ
+      helicases were preferentially essential with MSI — re-checked as a
+      family (BLM/RECQL/RECQL5) under the same criterion as RECQL4.
+  - target_id: pinned-result-stability
+    kind: effect_stability
+    target_class: internal-control
+    arm: crispr
+    gene: WRN
+    # Reference: the pinned run's WRN mean difference (study 0001, run
+    # 2026-08-17-wrn-msi-chan2019-002, CRISPR arm). Tolerance +/-50% and the
+    # rank<=5 weak branch are LANTERN-chosen, pre-registered here.
+    reference_mean_difference: -0.702
+    tolerance_fraction: 0.5
+    expected_rank: 1
+    weak_max_rank: 5
+    expected_direction: negative
+    description: "Stability of the pinned WRN result on 26Q1 (internal control; not a published claim)."
+    published: >-
+      No published statement: LANTERN's own pre-registered stability control
+      against the pinned 24Q4 run (WRN mean difference -0.702, primary rank
+      1; run 2026-08-17-wrn-msi-chan2019-002, commit 74b61db).
+  - target_id: per-line-wrn-concordance-24q4-26q1
+    kind: cross_release_concordance
+    target_class: internal-control
+    arm: crispr
+    gene: WRN
+    # Thresholds are LANTERN-chosen, pre-registered here: HOLDS at r >= 0.90,
+    # WEAK at r >= 0.70, UNTESTABLE below 100 shared ModelIDs. No halt gate.
+    min_pearson: 0.90
+    weak_min_pearson: 0.70
+    min_n: 100
+    description: "Per-line WRN concordance across releases, 24Q4 vs 26Q1 (internal robustness metric)."
+    published: >-
+      No published statement: internal robustness metric across LANTERN's own
+      imports of two DepMap releases on shared ModelIDs (r and n reported).
+      Expected high but NOT 1.0 — Chronos is re-fit on more lines in 26Q1.
+      No halt gate.
+
+limitations:
+  - >-
+    UNPINNED data (ADR-0008 Track 2): results carry a weaker provenance class
+    than anchored results. A reader cannot re-obtain the 26Q1 bytes from the
+    provenance record alone (signed URLs expire); the server-supplied GCS
+    md5s and RETRIEVAL.txt are the integrity record.
+  - >-
+    Single-arm cross-check: the DRIVE RNAi side of Chan's two-screen claim is
+    not re-run (no 26Q1 counterpart exists); study 0001's pinned Arm B result
+    stands.
+  - >-
+    Cancer cell lines only: no human tumor validation and no experimental
+    drug-response validation are part of this run.
+  - >-
+    Statistic delta: Welch's t-test + BH here vs limma empirical-Bayes
+    moderated t + BH in the paper; exact Q values are not expected to match.
+  - >-
+    Data-version delta: 26Q1 Chronos vs the paper's 18Q4 Avana CERES, and vs
+    the pinned anchor's 24Q4 Chronos (Chronos re-fit on more lines).
+  - >-
+    The label instrument is the paper's own 2019 supplement: 26Q1 lines
+    screened after 2019 have no CCLE_MSI label and are EXCLUDED-UNLABELED
+    from cohorts (counts reported prominently), shrinking label coverage
+    relative to the matrix.
+  - >-
+    The stability tolerance (+/-50% of the pinned mean difference, rank <= 5
+    weak branch) and the cross-release concordance floors (r >= 0.90 holds,
+    r >= 0.70 weak, min 100 shared lines) are LANTERN-chosen pre-registered
+    values, not published criteria.
+  - >-
+    No published effect-size value exists for the claim (Fig-1c axis only),
+    so the rank claim can never earn REPRODUCED-MAGNITUDE and magnitudes are
+    never inferred from figures.
+
+negative_untested:
+  - >-
+    THE PINNED ANCHOR IS NOT SUPERSEDED: whatever this run reports, study
+    0001's pinned 24Q4 result (run 2026-08-17-wrn-msi-chan2019-002) remains
+    the reproduction of record. A DISCORDANT outcome here would be a
+    scientifically important stability finding to investigate — never a
+    silent replacement of the anchor (ADR-0008).
+  - >-
+    The DRIVE arm of Chan's two-screen claim is untested in this study (no
+    26Q1 counterpart of Project DRIVE exists).
+  - >-
+    Fig 1c cohort-count anomaly (published MSS n=412 vs 413 label-bearing
+    rows in the paper's supplement): investigated and reported by study 0001;
+    same instrument here, not re-litigated.
+  - >-
+    Microsatellite-deletion correlation layer (published rho = -0.74) and
+    Behan et al. 2019 corroboration remain untested, exactly as in study
+    0001 (out of pre-registered scope; not open access respectively).
+  - >-
+    Drug-sensitivity and human-tumor evidence layers are untested in this
+    study.

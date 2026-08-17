@@ -1,0 +1,475 @@
+# Study contract: kras-oncogene-addiction-meyers2017
+#
+# Direction-only reproduction of the KRAS oncogene-addiction statement in
+# Meyers et al. 2017 (Nat Genet 49:1779-1784) with LANTERN's pinned public
+# data. This file is the version-controlled study configuration; the pipeline
+# resolves it at run time and freezes the resolved copy into the run's
+# immutable config.yaml.
+#
+# TWO THINGS THIS STUDY IS NOT, STATED UP FRONT:
+#
+# 1. It is NOT a magnitude reproduction. The published claim is QUALITATIVE
+#    and figure-based: no effect size, no p-value, no cohort sizes exist in
+#    the paper. The maximum achievable verdict is REPRODUCED-DIRECTION.
+#    REPRODUCED-MAGNITUDE is structurally unavailable and must never be
+#    assigned here.
+# 2. It is NOT a reproduction of a published cohort rule. NO verified
+#    flagship paper specifies its KRAS-mutant cohort filter (Meyers cites a
+#    CCLE MAF and states no filter). The hotspot-matrix rule below is a
+#    LANTERN DECISION, declared as such in the claim section of the report,
+#    recorded as a cohort_rule declared delta, and documented in ADR-0011.
+#
+# GUARDRAILS AND VERDICT CRITERIA ARE PRE-REGISTERED. They are identical to
+# study 0001's frozen values and are never adjusted after seeing results.
+# If KRAS does not clear them, the verdict is reported honestly (ATTENUATED /
+# DISCORDANT); tuning parameters to force the expected answer is falsification
+# and strictly forbidden.
+
+schema_version: 1
+study_id: kras-oncogene-addiction-meyers2017
+slug: kras-oncogene-addiction-meyers2017
+title: "Reproduction (direction only): KRAS-mutant cell lines are enriched over wild-type for KRAS gene dependency (Meyers et al. 2017)"
+# Pre-registered seed for all randomized battery components (label
+# permutations). The target paper's PMID is used as the seed because its exact
+# publication day is not in the verified research dossier — a seed is never
+# derived from an unverified value.
+seed: 29083409
+
+claim:
+  # Verified verbatim in the Europe PMC fullTextXML of the paper (body,
+  # paragraph P8). Italics in the original are rendered here as plain text.
+  verbatim: >-
+    Additionally, KRAS-mutant cell lines remained substantially enriched over
+    wild-type for KRAS gene dependency (Fig. 3d), which generalized to other
+    known oncogenes (Supplementary Fig. 6).
+  citation_key: meyers2017
+  figure: "Fig. 3d"
+  # DELIBERATELY EMPTY: the paper states NO cohort sizes for this claim. The
+  # report renders this absence explicitly; no number is inferred from Fig. 3d.
+  published_cohorts: {}
+
+citations:
+  meyers2017:
+    text: "Meyers RM et al. Computational correction of copy number effect improves specificity of CRISPR-Cas9 essentiality screens in cancer cells. Nat Genet 49(12):1779-1784, 2017. Open access."
+    doi: 10.1038/ng.3984
+    pmid: "29083409"
+    pmcid: PMC5709193
+    verified_at_url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5709193/fullTextXML
+    note: >-
+      Claim quote read from the fullTextXML body. The paper's own screen set is
+      342 cell lines with Avana/CERES; it states no KRAS cohort filter beyond
+      citing the CCLE MAF at data.broadinstitute.org/ccle/ccle2maf_081117.txt.
+      Supplementary Fig. 6 ("other known oncogenes") was NOT fetched and is
+      UNVERIFIED — it is out of this study's scope.
+  prior2020:
+    text: "Prior IA et al. The Frequency of Ras Mutations in Cancer. Cancer Res, 2020. Classified in Europe PMC as both review and research-article; treated here as a REVIEW (secondary source) per CLAUDE.md."
+    doi: 10.1158/0008-5472.can-19-3682
+    pmid: "32209560"
+    verified_at_url: https://pmc.ncbi.nlm.nih.gov/articles/PMC7367715/
+    note: >-
+      Source of the tumour-level KRAS prevalences (PAAD 88%, COAD/READ 50%,
+      LUAD 32%) motivating the lineage-collinearity concern. These are TUMOUR
+      frequencies, not DepMap cell-line frequencies; the actual cell-line
+      composition is measured by this run's lineage table, never assumed.
+  singh2009:
+    text: "Singh A et al. A gene expression signature associated with 'K-Ras addiction' reveals regulators of EMT and tumor cell survival. Cancer Cell 15:489-500, 2009. Abstract verified; full text NOT read."
+    doi: 10.1016/j.ccr.2009.03.022
+    pmid: "19477428"
+    verified_at_url: https://pmc.ncbi.nlm.nih.gov/articles/PMC2743093/
+    note: >-
+      UNVERIFIED-FULLTEXT: abstract only. Verbatim from the abstract — "Using
+      shRNAs to deplete K-Ras in lung and pancreatic cancer cell lines
+      harboring K-Ras mutations, two classes were identified - lines that do or
+      do not require K-Ras to maintain viability." Cited only as the published
+      basis for expecting mutant-arm heterogeneity and an attenuated mean-based
+      effect; no number is attributed to it.
+  tsherniak2017:
+    text: "Tsherniak A et al. Defining a Cancer Dependency Map. Cell 170(3):564-576.e16, 2017. Not open access in Europe PMC; read via the PMC author manuscript."
+    doi: 10.1016/j.cell.2017.06.010
+    pmid: "28753430"
+    pmcid: PMC5667678
+    verified_at_url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5667678/
+    note: >-
+      Cited ONLY for its cohort-rule wording — verbatim, "any hotspot
+      mutations, missense mutations, and the copy number of the gene" — and for
+      its RNAi-based list of 47 mutation-driven marker-dependency pairs
+      (RNAi/DEMETER, 501 lines: a different assay and a different contrast).
+      No expectation for this study derives from it.
+  depmap-24q4:
+    text: "DepMap Public 24Q4 release, Figshare article 27993248 (CC BY 4.0)."
+    doi: 10.25452/figshare.plus.27993248.v1
+    verified_at_url: https://doi.org/10.25452/figshare.plus.27993248.v1
+  depmap-24q4-readme:
+    text: "DepMap Public 24Q4 README.txt (Figshare file 51065795, md5 54628c15a10b9ff6536db245cfed5231), section OmicsSomaticMutationsMatrixHotspot.csv — the hotspot definition and 0/1/2 encoding used by this study's cohort rule."
+    verified_at_url: https://doi.org/10.25452/figshare.plus.27993248.v1
+    note: >-
+      Read from the md5-verified local copy at
+      data/raw/depmap/depmap-public-24q4/README.txt. Publisher documentation,
+      not a peer-reviewed source; weighted accordingly.
+
+# Declared deltas from the original study. These appear as a table in the
+# report IMMEDIATELY after the claim — never in a footnote.
+declared_deltas:
+  - delta_class: cohort_rule
+    arm: study
+    description: >-
+      LANTERN-DEFINED COHORT RULE — NOT A PUBLISHED ONE. No verified flagship
+      paper specifies a KRAS-mutant cohort filter: Meyers et al. cite a CCLE
+      MAF and state no filter at all, and Tsherniak et al. 2017 say only "any
+      hotspot mutations, missense mutations, and the copy number of the gene".
+      LANTERN therefore DEFINES the rule: KRAS-mutant = nonzero 'KRAS (3845)'
+      entry in the 24Q4 OmicsSomaticMutationsMatrixHotspot matrix; wild-type =
+      zero entry; models absent from the matrix (or carrying a missing entry)
+      are EXCLUDED-MISSING with counts reported. This is a LANTERN decision
+      documented in ADR-0011, never a reproduction of a published choice, and
+      the comparison to the paper is therefore weaker than a cohort-matched
+      reproduction would be.
+  - delta_class: data_version
+    arm: crispr
+    description: >-
+      The paper used its own 342-cell-line Avana CERES dataset; this study uses
+      DepMap Public 24Q4 CRISPRGeneEffect (Chronos, 1178 models). Different
+      cell-line set, screen processing and scoring algorithm. Since the paper
+      publishes no number for this claim, the delta cannot be quantified by a
+      value comparison; it is declared, not measured.
+  - delta_class: statistic
+    arm: crispr
+    description: >-
+      The paper states no statistical test for this claim (it is a sentence
+      pointing at a figure). This study applies its own pre-registered
+      genome-wide Welch two-sided t-test with Benjamini-Hochberg across the
+      full tested family — identical machinery to study 0001. There is no
+      published p-value or q-value to compare against, and none is inferred.
+  - delta_class: statistic
+    arm: crispr
+    description: >-
+      This study applies its pre-registered coverage guardrails (minimum models
+      per arm, maximum missing fraction per arm) before Benjamini-Hochberg, so
+      the BH family is LANTERN's own. Published biomarker analyses in this
+      field pre-filter the gene universe differently (e.g. by NormLRT), so
+      LANTERN's FDR values are not comparable in principle to any published FDR
+      value. The tested-family size is reported with the results.
+  - delta_class: scope
+    arm: study
+    description: >-
+      Published Fig. 3d plots KRAS gene dependency AND copy number together;
+      this study analyses gene dependency only and performs no copy-number
+      analysis. The copy-number half of the figure is out of scope and reported
+      as an untested layer.
+  - delta_class: scope
+    arm: study
+    description: >-
+      The claim's second half — "which generalized to other known oncogenes
+      (Supplementary Fig. 6)" — is UNVERIFIED: the supplement was not fetched,
+      so its content is unknown. It is out of scope and reported as untested,
+      never assumed to hold or to fail.
+  - delta_class: scope
+    arm: study
+    description: >-
+      No per-line published values exist for this claim, so there is NO
+      per-line concordance stage in this study (study 0001 had one because
+      Chan's supplement published per-line scores). The absence is declared,
+      not silently omitted.
+
+# KRAS-mutant labels: a LANTERN-DEFINED rule sourced from the pinned hotspot
+# matrix. There is no published instrument to substitute for or to match.
+label_instrument:
+  instrument_type: hotspot-matrix
+  name: "DepMap Public 24Q4 OmicsSomaticMutationsMatrixHotspot.csv, column 'KRAS (3845)'"
+  cohort_rule: lantern-defined
+  declaration: >-
+    LANTERN-DEFINED COHORT RULE. No verified flagship paper specifies a KRAS
+    cohort filter — Meyers et al. 2017 cite a CCLE MAF with no filter stated.
+    This rule is LANTERN's own decision (ADR-0011): it is what LANTERN chose to
+    mean by "KRAS-mutant", not what the paper meant, and the reproduction is
+    correspondingly weaker than a cohort-matched one.
+  key_column: ModelID
+  gene_column: "KRAS (3845)"
+  hotspot_definition: >-
+    Per the md5-verified DepMap Public 24Q4 README: a variant is a hotspot if
+    it is present in Hess et al. 2019, is an OncoKB hotspot, or is COSMIC
+    mutation significance tier 1. Matrix values are 0 (no hotspot mutation) or
+    1/2 (at least one; 2 when the summed allele frequency exceeds 0.95). This
+    study treats 1 and 2 alike as mutant and does NOT restrict to specific
+    codons — no verified flagship enumerates codons for its cohort.
+  mutant_label: KRAS-mutant
+  wildtype_label: KRAS-WT
+  # No cross-check instrument: the hotspot matrix is the only pinned KRAS
+  # mutation-status source in this study, and no second instrument was
+  # validated. Declared here rather than left implicit.
+  cross_check: null
+
+arms:
+  crispr:
+    display_name: "Arm A - CRISPR (DepMap Public 24Q4 Chronos gene effect)"
+    adapter: depmap
+    dataset_id: crispr-gene-effect
+    score_units: "Chronos gene-effect units"
+    join:
+      primary: >-
+        Hotspot-matrix ModelID -> CRISPRGeneEffect ModelID (identical key
+        space; no identifier translation and therefore no join-conflict class).
+      validation: >-
+        Model.csv ModelID supplies OncotreeLineage for the lineage tables;
+        models missing from Model.csv keep lineage 'unknown'.
+    # No published Q value and no published cohort exist for this claim.
+    published_q_note: null
+    published_cohort_note: null
+
+# FROZEN pre-registered guardrails — IDENTICAL to study 0001 (wrn-msi-chan2019).
+guardrails:
+  min_models_per_arm: 10                # per gene, per cohort arm
+  max_missing_fraction_per_arm: 0.2     # drop genes with >20% missing in either arm
+  hit_q_threshold: 0.05
+  hit_min_abs_mean_difference: 0.2      # gene-effect units
+  confidence_level: 0.95
+  ranking_note: >-
+    Primary ranking: mean difference (KRAS-mutant - KRAS-WT) ascending — most
+    negative first — among hits (q < hit_q_threshold AND |mean difference| >=
+    hit_min_abs_mean_difference), tie-broken by q ascending then gene symbol.
+    q is the secondary filter, never the primary ranking key. rank_by_q (q
+    ascending over all tested genes) is also reported. KRAS's rank is REPORTED
+    but is NOT a verdict criterion: the paper does not claim KRAS is the top
+    mutant-selective dependency.
+
+falsification:
+  expected_top_gene: KRAS
+  # The paper makes NO rank claim, so the observed top genes are REPORTED with
+  # no pass/fail. Forcing a rank-1 expectation onto a qualitative sentence
+  # would be inventing a published claim.
+  expect_rank1: false
+  # No negative control exists: unlike Chan et al. (who state the other four
+  # RecQ helicases are non-selective), Meyers et al. publish no gene that
+  # should NOT come out. Declaring an invented control would be dishonest, so
+  # the list is empty and the absence is reported in negative/untested evidence.
+  negative_controls: []
+  # RAS-pathway context genes: REPORTED, NEVER VERDICTED.
+  context_genes: [NRAS, HRAS, BRAF]
+  context_note: >-
+    NRAS (4893), HRAS (3265) and BRAF (673) are reported factually with NO
+    published expectation attached. No verified flagship statement exists about
+    their behaviour under a KRAS-mutant vs KRAS-WT split: Tsherniak et al. 2017
+    list them among 47 mutation-driven marker-dependency pairs, but that is
+    RNAi/DEMETER data, a different contrast and a different assay, and the
+    Meyers "other known oncogenes" supplement was not fetched (UNVERIFIED).
+    Whatever these genes do in this run is an observation about LANTERN's data,
+    not a reproduction or a contradiction of anything published.
+  permutations:
+    n_iterations: 1000
+    lineage_preserving: true   # the drop vs naive permutation quantifies lineage confounding
+  restricted:
+    # KRAS mutation status is heavily lineage-collinear (Prior 2020, tumour
+    # level: PAAD 88%, COAD/READ 50%, LUAD 32%), so the pan-cancer split partly
+    # measures lineage. The pre-specified confirmation runs WITHIN each of the
+    # mixed-status and dominant lineages SEPARATELY.
+    lineages: [colorectal, lung, pancreatic]
+    per_lineage: true
+    family:
+      # BH restricted to the PRE-SPECIFIED family:
+      # {pan-cancer top-10 by the primary ranking} UNION always_include.
+      pan_cancer_top_n: 10
+      always_include: [KRAS, NRAS, HRAS, BRAF]
+
+lineage_mapping:
+  source_column: OncotreeLineage
+  read_from: >-
+    data/raw/depmap/depmap-public-24q4/Model.csv (DepMap Public 24Q4, md5
+    675210d17675f3517b0ce39a3c274f16); values below were read from the actual
+    file on 2026-08-17, not assumed. The pipeline re-validates at run time that
+    every mapped value exists in the file and records the observed value counts
+    in the frozen run config.
+  values:
+    colorectal: Bowel
+    lung: Lung
+    pancreatic: Pancreas
+  note: >-
+    OncotreeLineage is broader than the tumour-type codes of the prevalence
+    literature: 'Bowel' includes non-colorectal bowel lines, 'Lung' includes
+    non-adenocarcinoma histologies, and 'Pancreas' includes non-adenocarcinoma
+    pancreatic lines. These are the closest lineage values actually present in
+    the pinned Model.csv. Pancreas is expected to be dominated by KRAS-mutant
+    lines and may have too few wild-type lines to test; if either arm falls
+    below the frozen min-10-per-arm floor, that lineage is reported UNTESTABLE
+    rather than the floor being relaxed.
+
+# No per-line concordance stage: no published per-line values exist (declared
+# scope delta above).
+concordance: []
+
+# No anomaly checks: they compare published cohort counts against the label
+# instrument, and this claim publishes no cohort counts.
+anomaly_checks: []
+
+# MECHANICAL verdict criteria (fixed rule logic per kind lives in
+# lantern.reproduce.verdicts; only parameters live here).
+#
+# CEILING: REPRODUCED-DIRECTION. The claim is qualitative and figure-based —
+# no effect size, no p-value, no cohort sizes are published — so
+# REPRODUCED-MAGNITUDE is structurally unavailable for every target here and
+# must never be assigned.
+#
+# TARGET CLASSES (ADR-0012): only kras-self-dependency tests a published
+# claim and may earn REPRODUCED-DIRECTION. The three lineage-restricted
+# targets are INTERNAL CONTROLS — LANTERN's own pre-registered confounder
+# checks with no published lineage contrast behind them — so they carry
+# target_class internal-control and report DIRECTION-HOLDS / DIRECTION-WEAK /
+# DIRECTION-FAILS / UNTESTABLE under the SAME mechanical branch logic.
+# REPRODUCED-* is reserved for published claims.
+verdict_targets:
+  - target_id: kras-self-dependency
+    kind: direction_hit
+    arm: crispr
+    gene: KRAS
+    expected_direction: negative
+    description: >-
+      KRAS-mutant lines are MORE dependent on KRAS (more negative gene effect)
+      than KRAS-WT lines, pan-cancer.
+    published: >-
+      "KRAS-mutant cell lines remained substantially enriched over wild-type
+      for KRAS gene dependency" (Meyers et al. 2017, Fig. 3d). QUALITATIVE:
+      no effect size, no p-value, no cohort sizes published. KRAS's rank is
+      REPORTED but is NOT a criterion — the paper does not claim KRAS is the
+      top mutant-selective dependency.
+  - target_id: kras-restricted-colorectal
+    kind: restricted_direction
+    target_class: internal-control
+    arm: crispr
+    gene: KRAS
+    lineage: colorectal
+    expected_direction: negative
+    description: "KRAS self-dependency direction holds within Bowel lines alone."
+    published: >-
+      No lineage-restricted KRAS statement is published for this claim. This
+      is LANTERN's own pre-registered confounder control against the
+      lineage-collinearity of KRAS mutation status, not a published contrast;
+      the verdict describes LANTERN's analysis only.
+  - target_id: kras-restricted-lung
+    kind: restricted_direction
+    target_class: internal-control
+    arm: crispr
+    gene: KRAS
+    lineage: lung
+    expected_direction: negative
+    description: "KRAS self-dependency direction holds within Lung lines alone."
+    published: >-
+      No lineage-restricted KRAS statement is published for this claim; this
+      is LANTERN's own pre-registered confounder control.
+  - target_id: kras-restricted-pancreatic
+    kind: restricted_direction
+    target_class: internal-control
+    arm: crispr
+    gene: KRAS
+    lineage: pancreatic
+    expected_direction: negative
+    description: >-
+      KRAS self-dependency direction holds within Pancreas lines alone —
+      expected a priori to be UNTESTABLE if the wild-type arm falls below the
+      frozen min-10 floor.
+    published: >-
+      No lineage-restricted KRAS statement is published for this claim; this
+      is LANTERN's own pre-registered confounder control. Pancreatic lines are
+      overwhelmingly KRAS-mutant, so an UNTESTABLE outcome here is an expected
+      power limit, NOT evidence against the claim.
+  - target_id: other-oncogenes-supplementary-fig6
+    kind: untestable
+    description: >-
+      The claim's second clause: the KRAS result "generalized to other known
+      oncogenes (Supplementary Fig. 6)".
+    published: >-
+      Meyers et al. 2017 Supplementary Fig. 6, referenced in the verbatim claim
+      sentence.
+    reason: >-
+      UNVERIFIED: the supplementary PDF was not fetched, so which oncogenes it
+      covers, and what it shows, are unknown. Out of the pre-registered scope;
+      no verdict criteria were declared for it before analysis. Reported as an
+      untested layer, never assumed to hold.
+  - target_id: fig3d-copy-number-panel
+    kind: untestable
+    description: >-
+      The copy-number half of published Fig. 3d (KRAS gene dependency AND copy
+      number shown together after CERES correction).
+    published: >-
+      "(d) KRAS gene dependency and CN are shown for all cell lines after CERES
+      correction, with mutant KRAS lines in orange." (Meyers et al. 2017,
+      Fig. 3d caption.)
+    reason: >-
+      Out of the pre-registered study scope: this study analyses gene
+      dependency only and performs no copy-number analysis, so the CN axis of
+      the figure has no counterpart here. Declared, not silently dropped.
+
+covariate_note: >-
+  KRAS mutation status is strongly lineage-collinear (Prior 2020, at the
+  tumour level: PAAD 88%, COAD/READ 50%, LUAD 32% — cell-line composition is
+  measured by this run's lineage table, never assumed), so a pan-cancer
+  mutant-vs-wild-type split partly measures lineage. LANTERN applies no
+  covariate adjustment. Controls are design-based only: the per-lineage
+  restricted stage and the lineage-preserving label permutation. KRAS itself
+  is the least exposed gene to this confounder (the mechanism is direct), but
+  every OTHER gene in the top-N is fully exposed and none of them is a verdict
+  target.
+
+limitations:
+  - >-
+    Maximum verdict is REPRODUCED-DIRECTION. The published claim is
+    qualitative and figure-based — no effect size, no p-value, no cohort sizes
+    — so REPRODUCED-MAGNITUDE is structurally unavailable and magnitudes are
+    never inferred from the figure.
+  - >-
+    The cohort rule is LANTERN-DEFINED, not published. No verified flagship
+    paper specifies a KRAS-mutant filter, so this study reproduces a direction
+    under LANTERN's own cohort definition (ADR-0011), which is materially
+    weaker than a cohort-matched reproduction.
+  - >-
+    Data-version delta: DepMap 24Q4 Chronos (1178 models) vs the paper's own
+    342-line Avana CERES dataset — different cell-line set, screen processing
+    and scoring algorithm.
+  - >-
+    The mutant arm is intrinsically heterogeneous: Singh et al. 2009 report
+    (abstract only, UNVERIFIED-FULLTEXT) that KRAS-mutant lines split into
+    K-Ras-dependent and -independent classes, so a mean-based effect size is
+    expected to be attenuated and the mutant arm's variance inflated. The
+    per-cohort distribution figure is reported alongside the mean difference
+    for this reason.
+  - >-
+    KRAS mutation status is heavily lineage-collinear and LANTERN has no
+    covariate adjustment; only design-based controls are used (per-lineage
+    restricted stage and lineage-preserving permutation).
+  - >-
+    KRAS mutation frequently co-occurs with KRAS copy-number gain, so mutation
+    status partly encodes copy number. This is survivable only because the
+    pinned CRISPRGeneEffect matrix is Chronos copy-number-corrected; no
+    copy-number analysis is performed here and none is claimed.
+  - >-
+    Cancer cell lines only: no human tumour validation and no experimental
+    drug-response validation are part of this run. Cell-line cohort
+    proportions are never presented as tumour epidemiology.
+
+negative_untested:
+  - >-
+    NO PUBLISHED NEGATIVE CONTROL EXISTS for this claim. Unlike study 0001
+    (where Chan et al. state the other four RecQ helicases are non-selective),
+    Meyers et al. publish no gene that should NOT come out, so this study
+    declares an empty negative-control set rather than inventing one.
+  - >-
+    Supplementary Fig. 6 ("generalized to other known oncogenes") is UNTESTED
+    and UNVERIFIED: the supplement was not fetched, so its content is unknown.
+    Out of scope; never assumed to hold or to fail.
+  - >-
+    The copy-number half of published Fig. 3d is untested: this study performs
+    no copy-number analysis (declared scope delta).
+  - >-
+    No per-line concordance stage exists in this study: the paper publishes no
+    per-line values, so there is nothing to compare per line. Declared, not
+    omitted.
+  - >-
+    NRAS, HRAS and BRAF results are REPORTED WITHOUT A PUBLISHED EXPECTATION.
+    No verified flagship statement exists about them under a KRAS-mutant vs
+    KRAS-WT split, so their outcomes corroborate and contradict nothing.
+  - >-
+    Pancreatic lines are overwhelmingly KRAS-mutant; if the wild-type arm falls
+    below the frozen min-10-per-arm floor the lineage is reported UNTESTABLE.
+    That is a power limit of the pinned data, NOT evidence against the claim,
+    and the floor is never relaxed to manufacture a result.
+  - >-
+    Drug-sensitivity, human-tumour, expression and mechanism evidence layers
+    are all untested in this study.

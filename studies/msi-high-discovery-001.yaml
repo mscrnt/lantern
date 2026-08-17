@@ -1,0 +1,655 @@
+# Discovery study contract: msi-high-discovery-001
+#
+# DISCOVERY MODE. The output of this study is a set of COMPUTATIONALLY
+# SUPPORTED CANDIDATES THAT MAY WARRANT EXPERIMENTAL INVESTIGATION. It is not
+# a treatment claim, not a drug recommendation, and not a validated finding.
+# No card produced by this study may be read as clinical evidence.
+#
+# EVERYTHING IN THIS FILE IS FROZEN BEFORE EXECUTION. Guardrails, effect
+# floors, candidate criteria, the novelty baseline and the ranking rule were
+# fixed here before any discovery statistic was computed and are never tuned
+# after seeing results. Tuning a threshold to produce a nicer candidate list
+# is falsification and is forbidden.
+#
+# Design source: docs/research/0003-discovery-mode-groundwork.md (the verified
+# Discovery Mode dossier). Statistics protocol: docs/adr/0013-discovery-statistics.md.
+# Evidence scoring and novelty scope: docs/adr/0014-discovery-evidence-scoring.md.
+# Reproduction gate: PASSED (study 0001, run 2026-08-17-wrn-msi-chan2019-002).
+
+schema_version: 1
+study_id: msi-high-discovery-001
+slug: msi-high-discovery
+title: "Discovery Mode v1: MSI-high selective dependencies and drug-sensitivity links (cell lines only)"
+# Pre-registered seed for every randomized component (permutation calibration
+# and the seeded calibration-family subsample). 2019-04-11 is the publication
+# date of Chan et al. 2019, the study that anchors this program.
+seed: 20190411
+
+question: >-
+  Which genes show a lineage-adjusted selective CRISPR dependency in MSI-high
+  cancer cell lines, which of those are corroborated by an independent RNAi
+  screen, and which of those have any drug-sensitivity link in the PRISM
+  Repurposing 19Q4 secondary screen? Every answer is a candidate for
+  experimental investigation, never a treatment.
+
+biomarker:
+  name: MSI-high
+  # The dossier (§5.5, van Wietmarschen 2020) is explicit that MSI-H status is
+  # a COARSE PROXY for the actual dependency determinant. These two fields are
+  # card-level data, not prose, so no LANTERN output can assert the
+  # unqualified form "MSI-H => dependent on gene X".
+  nominal_biomarker: >-
+    MSI-H / dMMR, operationalized as the Ghandi et al. 2019 CCLE computational
+    MSI call (CCLE_MSI_call in {inferred-MSI, inferred-MSS, undetermined}).
+  mechanistic_determinant: >-
+    TA-dinucleotide repeat expansion load (van Wietmarschen et al. 2020,
+    Nature; corroborated by Picco et al. 2024). NOT measured in this study.
+  instrument_type: msilabels-ghandi
+  instrument_name: "Ghandi et al. 2019 CCLE Supplementary Table 7, column CCLE.MSI.call"
+  key_column: CCLE_ID
+  id_column: depMapID
+  label_column: CCLE_MSI_call
+  positive_value: inferred-MSI
+  negative_value: inferred-MSS
+  excluded_values: ["undetermined"]
+  positive_label: MSI
+  negative_label: MSS
+  # Declared prominently, per CLAUDE.md "Instrument Substitutions": this is a
+  # computational inference, not a clinical MSI-H/MSI-L/MSS PCR panel and not
+  # an orthogonally validated assay.
+  substitution_declaration: >-
+    INSTRUMENT DECLARATION: cohort labels are Ghandi et al. 2019 CCLE
+    COMPUTATIONAL MSI INFERENCES ('inferred-MSI'/'inferred-MSS'), not the
+    clinical MSI-H/MSI-L/MSS PCR panel, not MSIsensor2, and not an
+    orthogonally validated assay. Using them as ground truth imports that
+    inference's error rate into every FDR value reported here. Study 0001
+    recorded 1330/1330 concordance between this instrument and the Chan et al.
+    2019 CCLE_MSI column at retrieval, which is same-instrument agreement, not
+    independent validation.
+  citation_key: ghandi2019
+
+arms:
+  crispr:
+    display_name: "Arm A - CRISPR (Project Achilles, DepMap Public 24Q4 Chronos)"
+    adapter: depmap
+    dataset_id: crispr-gene-effect
+    score_units: "Chronos gene-effect units"
+    role: primary
+    direction_note: >-
+      A negative lineage-adjusted coefficient means MSI lines are MORE depleted
+      (more dependent) than MSS lines.
+  drive:
+    display_name: "Arm B - RNAi (Project DRIVE, DEMETER2 v6 D2 scores)"
+    adapter: demeter2
+    dataset_id: d2-drive
+    score_units: "DEMETER2 gene-dependency units"
+    role: support
+    direction_note: >-
+      A negative lineage-adjusted coefficient means MSI lines are MORE
+      dependent than MSS lines, the same sign convention as the CRISPR arm.
+
+scan:
+  # ADR-0013: score ~ intercept + C(OncotreeLineage) + biomarker, biomarker
+  # term LAST, empirical-Bayes moderated t via pinned inmoose 0.9.1.
+  lineage_covariate: true
+  lineage_column: OncotreeLineage
+  lineage_source: >-
+    DepMap Public 24Q4 Model.csv OncotreeLineage, joined by ModelID. The same
+    covariate instrument is used for every arm INCLUDING PRISM, so the three
+    arms are adjusted on identical lineage labels; PRISM's own primary_tissue
+    column is deliberately NOT used as a second lineage vocabulary.
+  unknown_lineage_value: unknown
+  confidence_level: 0.95
+  # The naive (unadjusted Welch) scan of study 0001 is run SIDE BY SIDE on the
+  # identical pre-registered gene family. The moderated-vs-naive delta is
+  # itself a reported result of this study: which associations appear only
+  # after lineage adjustment, and which vanish under it.
+  naive_comparison: true
+  family_definition: >-
+    Both the moderated and the naive scan of an arm run on the SAME
+    pre-registered family: the genes passing that arm's frozen coverage
+    guardrails (min models per cohort arm, max missing fraction per cohort
+    arm) under the naive scan. Fixing one family means the moderated-vs-naive
+    delta reflects the MODEL and nothing else.
+
+guardrails:
+  # Dependency arms: the frozen floors of study 0001, reused unchanged so
+  # Discovery Mode inherits an already-executed pre-registration rather than
+  # inventing new thresholds for a scan whose results are unknown.
+  dependency:
+    min_models_per_arm: 10
+    max_missing_fraction_per_arm: 0.2
+    q_threshold: 0.05
+    min_abs_effect: 0.2
+    effect_floor_rationale: >-
+      Reused verbatim from study 0001 (wrn-msi-chan2019), where these floors
+      were pre-registered and executed before this study existed. 0.2
+      gene-effect units on the Chronos/DEMETER2 scale, on which a complete
+      essential-gene knockout sits near -1.0 and a neutral gene near 0.0.
+  # PRISM drug sensitivity: a NEW pre-registered floor, derived from the
+  # documented AUC scale BEFORE any MSI-vs-MSS drug statistic was computed.
+  prism:
+    min_lines_per_arm: 10
+    max_missing_fraction_per_arm: 0.2
+    q_threshold: 0.05
+    min_abs_auc_difference: 0.1
+    effect_floor_rationale: >-
+      The vendored PRISM README documents AUC as the area under a
+      dose-response curve fitted to VIABILITY normalized to DMSO controls
+      (viability = 2^logfold-change vs negative-control wells), so AUC ~ 1.0
+      is 'no viability effect at any of the 8 doses' and AUC -> 0 is 'complete
+      killing at every dose'. The floor of 0.1 AUC units is therefore 10% of
+      that documented full dynamic range, matching in spirit the 0.2-of-1.0
+      (20%) floor used on the gene-effect scale while being the more
+      conservative fraction. Derived from the documented scale only; no
+      MSI-vs-MSS AUC difference was computed before this value was frozen.
+
+permutation:
+  n_iterations: 1000
+  lineage_preserving: true
+  # The naive null runs on the arm's FULL pre-registered family (vectorized
+  # Welch; the study-0001 comparability anchor). The moderated null reruns the
+  # complete lmFit/eBayes fit per shuffle, which the pinned inmoose 0.9.1
+  # costs ~6 ms per gene (measured 2026-08-17: 5.85-6.19 ms/gene across 500,
+  # 1000 and 2000-gene fits; ~105 s for a full 17.2k-gene CRISPR scan), so a
+  # full-family moderated null at 1000 iterations would cost ~29 h per arm.
+  # The moderated null is therefore computed on a SEEDED, PRE-REGISTERED
+  # random subsample of the same family, and the OBSERVED hit count is
+  # recomputed on that identical subsample so the empirical p is
+  # apples-to-apples. The subsample size is frozen here, never chosen after
+  # seeing a null.
+  moderated_calibration_family_size: 500
+  moderated_calibration_note: >-
+    Coarse-resolution by construction: with 1000 iterations the smallest
+    reportable empirical p is 1/1001, and the subsampled family measures the
+    null hit RATE of the moderated model, not the full-family hit count.
+
+candidate_criteria:
+  primary_arm: crispr
+  # Selective dependency = MSI lines more depleted than MSS lines.
+  direction: negative
+  support_arms: [drive]
+  require_support_where_measured: true
+  support_max_p: 0.05
+  support_min_abs_effect: 0.1
+  support_rule: >-
+    A support arm SUPPORTS a primary-arm hit iff the gene is in that arm's
+    pre-registered tested family AND its lineage-adjusted coefficient is
+    direction-concordant with the primary arm AND the moderated p is below
+    support_max_p AND the absolute coefficient is at or above
+    support_min_abs_effect. Corroboration in the smaller independent arm is
+    deliberately NOT FDR-gated: the discovery family and its FDR control live
+    in the primary arm, and re-applying a genome-wide FDR to a targeted
+    corroboration would penalize the corroboration for the size of a family it
+    is not part of. q_bh and q_by are reported for every support arm anyway.
+    A gene ABSENT from a support arm's tested family is NOT-MEASURED - an
+    absent evidence layer, never a negative result. A gene PRESENT in the
+    support arm that fails this rule disqualifies the candidate
+    (require_support_where_measured) and is reported in the negative-evidence
+    section.
+
+# The dossier's pre-candidate regression gate (§2.1; ADR-0013 decision 10).
+# WRN must still be the top MSI dependency in BOTH dependency arms under the
+# lineage-adjusted model before this study reports any candidate. Recorded on
+# every run so the gate leaves an artifact that a future run can fail.
+regression_gate:
+  gene: WRN
+  arms: [crispr, drive]
+  direction: negative
+  max_rank: 1
+  halt_on_failure: true
+  rationale: >-
+    Chan et al. 2019 plus LANTERN's own reproduction (study 0001, run
+    2026-08-17-wrn-msi-chan2019-002) put WRN first in both arms under the
+    unadjusted statistic. The dossier requires that this survive lineage
+    adjustment before any novel scan is trusted: if the anchor moves, the
+    adjusted statistic - not the candidate list - is what needs explaining.
+
+ranking:
+  max_cards: 25
+  keys: >-
+    evidence_layer_count descending, then absolute primary-arm coefficient
+    descending, then primary-arm q_bh ascending, then gene symbol ascending.
+  note: >-
+    The rank key is a COUNT of present INDEPENDENT evidence layers out of three
+    (crispr_dependency, rnai_dependency, drug_sensitivity_link) - each a
+    separate measurement. lineage_robustness is displayed on every card but is
+    NOT counted: it compares two statistics computed on the same data, cohort
+    and arm, and this study's own calibration argues the naive one is
+    lineage-confounded, so counting agreement with it as equal to independent
+    RNAi corroboration would rank a robustness annotation as evidence. The
+    count is not a probability, not a composite score, not a confidence, and it
+    is never calibrated against anything. A candidate with three layers is a
+    candidate with three layers; that is the whole claim.
+
+prism:
+  enabled: true
+  dataset_id: secondary-screen
+  endpoint: auc
+  # HTS002 is the screen used in the published Corsello et al. analysis. The
+  # vendored README recommends MTS010 "when available" while stating MTS010
+  # was NOT included in that analysis; MTS010 covers only 147 re-screened
+  # oncology compounds. Both facts are recorded rather than reconciled, and
+  # the choice is frozen here as an explicit, logged config parameter.
+  screen_ids: [HTS002]
+  screen_rationale: >-
+    HTS002 is the screen behind the published Corsello et al. 2020 analysis
+    and is the only screen covering the full 1,448-compound library. The
+    README's contrary recommendation to prefer MTS010 (a later technical redo
+    of 147 oncology compounds, explicitly excluded from the Corsello analysis)
+    is recorded as an observed source discrepancy, not silently reconciled.
+  compound_key: broad_core_id
+  compound_identity_note: >-
+    Compound identity is the within-release compound-level core id parsed from
+    broad_id by the PRISM adapter's frozen dedup rule. NO cross-source
+    identifier merging is performed, so the dossier's VVD-214 / VVD-133214
+    identity-ambiguity class is avoided rather than resolved.
+  target_mapping_rule: >-
+    A PRISM compound is mapped to a candidate gene iff the gene symbol appears
+    as an EXACT, case-sensitive item of that compound's comma-split `target`
+    annotation (Broad Repurposing Hub). No substring matching, no synonym
+    expansion, no pathway inference. The `moa` column is reported as context
+    only and is NEVER used to assert that a compound targets a gene.
+  moa_aggregation: report_only
+  moa_note: >-
+    MOA labels are reported alongside each compound for context. MOA-level
+    aggregation of the sensitivity scan (dossier §3.5) is NOT implemented in
+    v1 and is listed as an absent analysis, not a null result.
+  # DECLARED SUBSTITUTION (CLAUDE.md "Instrument Substitutions", applied to the
+  # statistic rather than the assay). Declared here BEFORE execution so no
+  # reader has to discover it from the code.
+  statistic_declaration: >-
+    DECLARED SUBSTITUTION OF THE PRE-REGISTERED STATISTIC: dossier §3.5
+    specifies a RANK-BASED test on AUC with median AUC difference and Cliff's
+    delta as the effect size. This run instead applies the SAME parametric
+    lineage-adjusted moderated-t model as the dependency arms
+    (auc ~ intercept + C(OncotreeLineage) + biomarker, ADR-0013) to raw AUC,
+    with the unshrunk coefficient as the effect size. Rationale: the dossier's
+    own power reading requires lineage adjustment for this cohort (MSI and
+    lineage are strongly entangled - uterus is MSI-majority here), and no
+    rank-based test in the dossier's §3.5 sketch admits a lineage covariate;
+    running one unadjusted would reintroduce exactly the confounding this
+    study exists to remove. The consequences are recorded rather than hidden:
+    AUC is treated as an interval-scaled endpoint, outliers are not
+    rank-damped, and NO Cliff's delta or median AUC difference is computed
+    anywhere in this study. Adding the rank-based statistic as a declared
+    lineage-stratified sensitivity analysis is queued for v2 and is an ABSENT
+    analysis here, not a null result.
+
+# ---------------------------------------------------------------------------
+# NOVELTY BASELINE - the list Discovery Mode must not "discover".
+#
+# Reproduced from docs/research/0003-discovery-mode-groundwork.md §5.6 (plus
+# the WRN axis of §5.3-§5.5). THE SCOPE STRING IS BINDING: v1 performs NO
+# literature search. A candidate that does not match this baseline is
+# UNCHECKED-NOVEL, which is NOT a novelty claim - it means "not checked".
+# ---------------------------------------------------------------------------
+novelty_baseline:
+  scope: "dossier-baseline-only (full literature agent pending)"
+  scope_declaration: >-
+    v1 checks candidates ONLY against the fixed baseline below. The dossier
+    states this baseline is NOT exhaustive (its broad Europe PMC queries
+    returned 873 and 846 hits and only top-ranked results were reviewed), so
+    it is a floor and not a ceiling. LANTERN therefore makes NO novelty claim
+    in this study. UNCHECKED-NOVEL means unchecked.
+  entries:
+    - gene: WRN
+      entry_class: published_dependency
+      note: >-
+        The flagship MSI-high synthetic-lethal dependency and LANTERN's own
+        reproduced result (study 0001). Three independent 2019 groups plus
+        mechanism and pharmacology papers.
+      citation_keys: [chan2019, lieb2019, kategaya2019, vanwietmarschen2020, ferretti2024, baltgalvis2024, picco2024]
+      conflict_keys: [wrn-mus81-vs-mrn]
+      negative_evidence_keys: [wrn-no-clinical-results, wrn-on-target-resistance]
+    - gene: RPL22L1
+      entry_class: published_dependency
+      note: >-
+        Published as the second most significant MSI-preferential dependency
+        (Chan 2019) and the paralog repressed by RPL22 (Weinstein 2024). It is
+        also the second-hit control of LANTERN's own study 0001, where its
+        reproduction outcome came out materially weaker than published.
+      citation_keys: [chan2019, weinstein2024]
+    - gene: RPL22
+      entry_class: published_dependency
+      note: >-
+        RPL22 frameshift is among the most frequent MSI-H mutations; loss
+        increases MDM4 exon 6 inclusion and augments resistance to the MDM
+        inhibitor Nutlin-3a (a documented resistance liability, not a
+        dependency). Human tumour evidence in MLH1-deficient endometrial
+        cancer.
+      citation_keys: [weinstein2024, osbornefrazier2026]
+    - gene: PELO
+      entry_class: published_dependency
+      note: >-
+        Synthetic lethal in MSI-H (via MSI-associated TTC37/SKIC3 mutations)
+        and in biallelic 9p21.3 deletion, converging on superkiller-complex
+        destabilization and the UPR. Identified independently by two 2025
+        Nature papers.
+      citation_keys: [borck2025, prindle2025]
+    - gene: HBS1L
+      entry_class: published_dependency
+      note: >-
+        Named by the dossier as part of the PELO-HBS1L / SKI complex synthetic
+        lethality in the same two contexts.
+      citation_keys: [prindle2025, borck2025]
+    - gene: TTC37
+      aliases: [SKIC3]
+      entry_class: published_dependency
+      note: >-
+        SKI-complex subunit whose MSI-associated mutations are the route to
+        PELO dependency in the dossier's account.
+      citation_keys: [borck2025, prindle2025]
+    - gene: DHX9
+      entry_class: published_dependency
+      note: >-
+        MSI-H/dMMR tumours show strong DHX9 dependence; the tool inhibitor
+        ATX968 gave durable responses in MSI-H/dMMR xenografts but not MSS.
+      citation_keys: [castro2025]
+      negative_evidence_keys: [dhx9-atx559-terminated]
+    - gene: SMARCAL1
+      entry_class: published_modifier
+      note: "Modifier of WRN dependency, not a standalone MSI dependency: depletion confers resistance to HRO761."
+      citation_keys: [ma2026]
+    - gene: MRE11
+      entry_class: published_modifier
+      note: "MRN complex; disruption conferred profound resistance to WRN inhibition."
+      citation_keys: [ma2026]
+    - gene: RAD50
+      entry_class: published_modifier
+      note: "MRN complex; disruption conferred profound resistance to WRN inhibition."
+      citation_keys: [ma2026]
+    - gene: NBN
+      aliases: [NBS1]
+      entry_class: published_modifier
+      note: "MRN complex; disruption conferred profound resistance to WRN inhibition."
+      citation_keys: [ma2026]
+    - gene: ATM
+      entry_class: published_modifier
+      note: "ATM deficiency is a more modest resistance phenotype than MRN disruption in the same screen."
+      citation_keys: [ma2026]
+    - gene: PPM1D
+      aliases: [WIP1]
+      entry_class: published_modifier
+      note: "Checkpoint phosphatase identified as a combination vulnerability with WRN inhibition (PREPRINT evidence)."
+      citation_keys: [orcholski2026]
+    - gene: MUS81
+      entry_class: published_modifier
+      note: >-
+        Assigned cleavage of expanded TA repeats after WRN loss by van
+        Wietmarschen 2020; contested by Ma 2026. The conflict is recorded, not
+        resolved.
+      citation_keys: [vanwietmarschen2020, ma2026]
+      conflict_keys: [wrn-mus81-vs-mrn]
+    - gene: ERCC1
+      entry_class: published_modifier
+      note: "Named in Ma 2026 as NOT the principal mediator of cruciform processing after WRN inhibition."
+      citation_keys: [ma2026]
+    - gene: ERCC4
+      aliases: [XPF]
+      entry_class: published_modifier
+      note: "Named in Ma 2026 as NOT the principal mediator of cruciform processing after WRN inhibition."
+      citation_keys: [ma2026]
+    - gene: LIG3
+      entry_class: published_modifier
+      note: "Listed by the dossier among published WRN-context modifiers, not standalone MSI dependencies."
+      citation_keys: [ma2026]
+
+# Every citation below is reproduced from the dossier's verified-citations
+# register (docs/research/0003-discovery-mode-groundwork.md §7). Nothing is
+# cited from memory. evidence_tier uses the dossier §5.7 enum.
+citations:
+  chan2019:
+    text: "Chan EM et al. WRN helicase is a synthetic lethal target in microsatellite unstable cancers. Nature 568(7753):551-556, 2019."
+    doi: 10.1038/s41586-019-1102-x
+    pmid: "30971823"
+    pmcid: PMC6580861
+    evidence_tier: cell_culture
+    verified_at_url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6580861/
+  lieb2019:
+    text: "Lieb S et al. Werner syndrome helicase is a selective vulnerability of microsatellite instability-high tumor cells. eLife, 2019."
+    doi: 10.7554/elife.43333
+    pmid: "30910006"
+    evidence_tier: cell_culture
+    verified_at_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A30910006&format=json&resultType=core&pageSize=1"
+  kategaya2019:
+    text: "Kategaya L et al. Werner Syndrome Helicase Is Required for the Survival of Cancer Cells with Microsatellite Instability. iScience, 2019."
+    doi: 10.1016/j.isci.2019.02.006
+    pmid: "30898619"
+    evidence_tier: cell_culture
+    verified_at_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A30898619&format=json&resultType=core&pageSize=1"
+  vanwietmarschen2020:
+    text: "van Wietmarschen N et al. Repeat expansions confer WRN dependence in microsatellite-unstable cancers. Nature, 2020."
+    doi: 10.1038/s41586-020-2769-8
+    pmid: "32999459"
+    evidence_tier: cell_culture
+    verified_at_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A32999459&format=json&resultType=core&pageSize=1"
+    note: >-
+      Source of the mechanistic_determinant field: TA-dinucleotide repeat
+      expansions, framed by the authors as "a distinct biomarker that
+      underlies the synthetic lethal dependence on WRN".
+  ferretti2024:
+    text: "Ferretti S et al. Discovery of WRN inhibitor HRO761 with synthetic lethality in MSI cancers. Nature, 2024."
+    doi: 10.1038/s41586-024-07350-y
+    pmid: "38658754"
+    evidence_tier: animal
+    verified_at_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A38658754&format=json&resultType=core&pageSize=1"
+    note: "Cell-culture AND animal (CDX/PDX) evidence; tiered at the higher of the two."
+  baltgalvis2024:
+    text: "Baltgalvis KA et al. Chemoproteomic discovery of a covalent allosteric inhibitor of WRN helicase. Nature, 2024."
+    doi: 10.1038/s41586-024-07318-y
+    pmid: "38658751"
+    evidence_tier: animal
+    verified_at_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A38658751&format=json&resultType=core&pageSize=1"
+    note: "Covalent allosteric inhibitor engaging cysteine C727; an Author Correction exists (PMID 38961306)."
+  picco2024:
+    text: "Picco G et al. Novel WRN Helicase Inhibitors Selectively Target Microsatellite-Unstable Cancer Cells. Cancer Discovery, 2024."
+    doi: 10.1158/2159-8290.cd-24-0052
+    pmid: "38587317"
+    evidence_tier: animal
+    verified_at_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A38587317&format=json&resultType=core&pageSize=1"
+  weinstein2024:
+    text: "Weinstein HNW et al. RPL22 is a tumor suppressor in MSI-high cancers and a splicing regulator of MDM4. Cell Reports, 2024."
+    doi: 10.1016/j.celrep.2024.114622
+    pmid: "39146182"
+    evidence_tier: cell_culture
+    verified_at_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A39146182&format=json&resultType=core&pageSize=1"
+  osbornefrazier2026:
+    text: "Osborne-Frazier ML et al. Loss of Ribosomal Protein L22 (RPL22) Expression Identifies a Transcriptional Subset of MLH1-Deficient Endometrial Cancers With Lower Numbers of Tumor-Associated Lymphocytes. Modern Pathology, 2026."
+    doi: 10.1016/j.modpat.2025.100899
+    pmid: "41005533"
+    evidence_tier: human_observational
+    verified_at_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A41005533&format=json&resultType=core&pageSize=1"
+  borck2025:
+    text: "Borck PC et al. SKI complex loss renders 9p21.3-deleted or MSI-H cancers dependent on PELO. Nature, 2025."
+    doi: 10.1038/s41586-024-08509-3
+    pmid: "39910293"
+    evidence_tier: cell_culture
+    verified_at_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A39910293&format=json&resultType=core&pageSize=1"
+  prindle2025:
+    text: "Prindle V et al. Synthetic lethality of mRNA quality control complexes in cancer. Nature, 2025."
+    doi: 10.1038/s41586-024-08398-6
+    pmid: "39910291"
+    evidence_tier: cell_culture
+    verified_at_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A39910291&format=json&resultType=core&pageSize=1"
+  castro2025:
+    text: "Castro J et al. A Potent, Selective, Small-Molecule Inhibitor of DHX9 Abrogates Proliferation of Microsatellite Instable Cancers with Deficient Mismatch Repair. Cancer Research, 2025."
+    doi: 10.1158/0008-5472.can-24-0397
+    pmid: "39589774"
+    evidence_tier: animal
+    verified_at_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A39589774&format=json&resultType=core&pageSize=1"
+  ma2026:
+    text: "Ma T et al. CRISPR Screening Identifies SMARCAL1 and MRN as Modulators of WRN Dependency in MSI-H Colorectal Cancer. Cancer Research, 2026."
+    doi: 10.1158/0008-5472.can-26-1023
+    pmid: "42484294"
+    evidence_tier: cell_culture
+    verified_at_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A42484294&format=json&resultType=core&pageSize=1"
+  fowler2026:
+    text: "Fowler F et al. Microsatellite Instable Cancer Cells Acquire On-target Resistance Mutations to WRN Helicase Inhibitors. Molecular Cancer Therapeutics, 2026."
+    doi: 10.1158/1535-7163.mct-25-0666
+    pmid: "41656870"
+    evidence_tier: cell_culture
+    verified_at_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A41656870&format=json&resultType=core&pageSize=1"
+  orcholski2026:
+    text: "Orcholski ME et al. Anticipating on-target resistance to WRN inhibitors in microsatellite unstable cancers. bioRxiv, 2026. PREPRINT, not peer-reviewed."
+    doi: 10.64898/2026.01.22.700152
+    evidence_tier: preprint
+    verified_at_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3APPR1227970&format=json&resultType=core&pageSize=1"
+  ghandi2019:
+    text: "Ghandi M et al. Next-generation characterization of the Cancer Cell Line Encyclopedia. Nature 569:503-508, 2019."
+    pmcid: PMC6697103
+    evidence_tier: cell_culture
+    verified_at_url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6697103/
+  corsello2020:
+    text: "Corsello SM et al. Discovering the anti-cancer potential of non-oncology drugs by systematic viability profiling. Nature Cancer, 2020."
+    doi: 10.1038/s43018-019-0018-6
+    pmid: "32613204"
+    evidence_tier: cell_culture
+    verified_at_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A32613204&format=json&resultType=core&pageSize=1"
+    note: >-
+      The title is hyphenated 'anti-cancer'; the unhyphenated spelling returns
+      zero Europe PMC hits, so any hardcoded query must keep the hyphen.
+  depmap-24q4:
+    text: "DepMap Public 24Q4 release, Figshare article 27993248 (CC BY 4.0)."
+    doi: 10.25452/figshare.plus.27993248.v1
+    evidence_tier: cell_culture
+    verified_at_url: https://doi.org/10.25452/figshare.plus.27993248.v1
+  demeter2-v6:
+    text: "DEMETER2 data (v6), Figshare article 6025238 (CC BY 4.0); McFarland et al. 2018, Nat Commun 9:4610."
+    doi: 10.6084/m9.figshare.6025238.v6
+    evidence_tier: cell_culture
+    verified_at_url: https://doi.org/10.6084/m9.figshare.6025238.v6
+  prism-19q4:
+    text: "PRISM Repurposing 19Q4 secondary dose-response screen, Figshare article 9393293 (CC BY 4.0)."
+    doi: 10.6084/m9.figshare.9393293.v4
+    evidence_tier: cell_culture
+    verified_at_url: https://doi.org/10.6084/m9.figshare.9393293.v4
+
+# Recorded literature conflicts. LANTERN records both sides and picks neither.
+literature_conflicts:
+  wrn-mus81-vs-mrn:
+    description: >-
+      van Wietmarschen 2020 assigns cleavage of expanded TA repeats after WRN
+      loss to MUS81; Ma 2026 reports the MRN complex, "rather than MUS81 or
+      ERCC1/XPF", as the principal mediator of cruciform processing after WRN
+      inhibition. Both were verified at abstract level. LANTERN records the
+      conflict and resolves nothing.
+    citation_keys: [vanwietmarschen2020, ma2026]
+
+# First-class negative evidence, carried onto every card that references it.
+negative_evidence:
+  wrn-no-clinical-results:
+    description: >-
+      NO clinical efficacy or safety result exists in public form for any WRN
+      inhibitor: all six registered programs carry hasResults=false, and a
+      targeted Europe PMC search returned only reviews, med-chem and
+      preclinical work. The correct status line is "target pharmacologically
+      validated preclinically; clinical activity unreported".
+    evidence_tier: trial_registry_record
+    registry_ids: [NCT05838768, NCT06004245, NCT06710847, NCT06898450, NCT07262619, NCT07593144]
+    source: "docs/research/0003-discovery-mode-groundwork.md §5.2 (ClinicalTrials.gov API v2, fetched live)"
+  wrn-on-target-resistance:
+    description: >-
+      Resistance to WRN inhibitors emerges rapidly, is on-target, and clusters
+      in the helicase domain; preprint evidence reports that single
+      heterozygous alleles at the drug-binding site suffice to abrogate
+      cytotoxicity.
+    evidence_tier: cell_culture
+    citation_keys: [fowler2026, orcholski2026]
+    source: "docs/research/0003-discovery-mode-groundwork.md §5.4"
+  dhx9-atx559-terminated:
+    description: >-
+      ATX-559 (Accent Therapeutics, NCT06625515) was TERMINATED with 17 actual
+      enrollment; whyStopped = "The study was terminated by sponsor based on
+      the adverse event profile." The cautionary precedent for MSI-selective
+      helicase-adjacent targets.
+    evidence_tier: trial_registry_record
+    registry_ids: [NCT06625515]
+    source: "docs/research/0003-discovery-mode-groundwork.md §5.6"
+
+# Pre-declared ABSENT evidence. Declared here, before execution, so that an
+# absent layer can never be silently reported as a null result.
+pre_declared_absent_evidence:
+  - >-
+    Human tumour validation is ABSENT from this study. No GDC/TCGA or
+    cBioPortal data is read; the GdcAdapter is still a stub. Every candidate's
+    tumor_evidence list is empty by construction, not by finding nothing.
+  - >-
+    Gastric MSI is pre-declared ABSENT EVIDENCE, not a null result: the
+    dossier measured only 3 MSI gastric lines in the PRISM cell-line slice, so
+    no standalone gastric test is attempted and none should be inferred from
+    the pan-cancer result.
+  - >-
+    No covariate beyond lineage is adjusted for. PRISM's own pool_id and
+    culture-format confounder matrices (files 4 and 6 of the pinned manifest)
+    are imported but NOT used as covariates in v1, and the dossier's
+    MOA-level aggregation of the drug scan is not implemented.
+  - >-
+    The dossier's rank-based PRISM statistic (median AUC difference and Cliff's
+    delta, §3.5) is ABSENT, not null: this study declares a substitution to the
+    lineage-adjusted moderated-t model on raw AUC (see prism.statistic_declaration),
+    so no rank-based sensitivity analysis exists to agree or disagree with it.
+  - >-
+    No experimental validation of any kind is performed. Every result here is
+    computational, from cancer cell lines only.
+  - >-
+    No novelty search is performed. Only the fixed dossier baseline is
+    checked, so LANTERN makes no novelty claim in this study.
+
+limitations:
+  - >-
+    DISCOVERY MODE OUTPUT IS A CANDIDATE LIST, NOT A FINDING. Nothing here is
+    experimentally validated, and nothing here supports any statement about
+    treatment for any person.
+  - >-
+    Cancer cell lines only. Cell-line dependency is not tumour dependency, and
+    PRISM AUC is pooled-format in vitro viability, not clinical response.
+  - >-
+    The biomarker is a COARSE PROXY. MSI-H status stands in for the
+    mechanistic determinant (TA-dinucleotide repeat expansion load, van
+    Wietmarschen 2020), which is not measured here. Any card asserting
+    "MSI-H => dependent on gene X" would over-claim relative to the primary
+    literature, which is why nominal_biomarker and mechanistic_determinant are
+    separate card fields.
+  - >-
+    Cohort labels are computational MSI inferences (Ghandi 2019), not an
+    orthogonally validated assay; their error rate propagates into every FDR
+    reported here.
+  - >-
+    WRN dependency is not strictly MSI-exclusive: Kim et al. 2026 (Sci Adv)
+    report WRN as a vulnerability in ARID1A-mutated cancers. Selectivity
+    claims in this study are relative to the MSS lines of this panel only.
+  - >-
+    Lineage is the ONLY covariate. Mutation co-occurrence, expression, growth
+    rate, screen batch and PRISM pool/culture format are unadjusted.
+  - >-
+    The moderated permutation calibration runs on a seeded 500-gene subsample
+    of each arm's family (a pinned-library runtime constraint, recorded in
+    full above), so it measures the moderated null hit RATE at coarse
+    resolution rather than the full-family hit count.
+  - >-
+    The R-limma fidelity gate of ADR-0013 is still OPEN/UNVERIFIED: no R
+    toolchain is available here, so inmoose's moderated columns rest on the
+    exact OLS cross-check identities rather than on a reproduced R reference.
+  - >-
+    The PRISM library contains no WRN-directed agent (zero 19Q4 compounds are
+    annotated against WRN, MLH1, MSH2, MSH6, PMS2 or POLQ), so PRISM is an
+    orthogonal second evidence layer here, not a restatement of the WRN axis.
+  - >-
+    The novelty baseline is not exhaustive and no literature search is run, so
+    UNCHECKED-NOVEL candidates may well be published elsewhere.
+  - >-
+    Two standardized effect sizes appear in the per-arm results and must not be
+    confused. `naive_hedges_g` belongs to the UNADJUSTED Welch scan and must
+    never be quoted beside a lineage-adjusted coefficient; the adjusted
+    counterpart is `adjusted_std_effect` (adjusted coefficient divided by the
+    moderated residual SD). Neither is a Hedges' g of the adjusted model, and
+    the dossier's adjusted-coefficient-plus-CI-plus-g triple is therefore only
+    partly delivered.
+  - >-
+    A column of a scan's pre-registered family whose observed rows cannot
+    support the adjusted model is reported as UNTESTED and excluded from the
+    BH/BY denominator. It is never counted as an association that lineage
+    adjustment removed, because no adjusted estimate for it exists; where the
+    only obstacle is an unobserved lineage level the design is re-levelled and
+    the column IS fit, which is recorded per arm.
