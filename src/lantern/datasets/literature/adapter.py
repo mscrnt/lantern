@@ -366,49 +366,21 @@ class LiteratureAdapter(DatasetAdapter):
 
         Verifies the manifest and every core-page payload against its sha256
         sidecar before parsing (unverified data is never imported). Duplicate
-        ids across pages are kept once and counted in ``details`` — recorded,
-        never silently dropped. Returns an ``imported_artifact`` provenance
-        record chained to a fresh ``source_dataset`` record for the snapshot
-        (also returned, in ``details["source_record"]``).
+        ids across pages are kept once and counted in ``details``; ``SRC:PAT``
+        patent records are excluded per the dossier's CORE disposition with
+        their ids listed in ``details`` — recorded, never silently dropped
+        (the raw payloads retain them verbatim). Returns an
+        ``imported_artifact`` provenance record chained to a fresh
+        ``source_dataset`` record for the snapshot (also returned, in
+        ``details["source_record"]``).
         """
         family = self._family_for(dataset_id)
         raw_dir = source_path if source_path is not None else self._latest_snapshot(family.family)
         manifest = self._load_manifest(raw_dir)
         corpus_release = str(manifest["corpus_release"])
-        full_text_articles: dict[str, dict[str, Any]] = manifest.get("full_text", {}).get(
-            "articles", {}
+        records, duplicates, excluded_patents = self._build_source_records(
+            family, raw_dir, manifest
         )
-
-        records: list[SourceRecord] = []
-        seen: set[str] = set()
-        duplicates: list[str] = []
-        for entry in manifest["core_pages"]:
-            page_path = raw_dir / str(entry["name"])
-            verify_payload(page_path)
-            payload = json.loads(page_path.read_bytes().decode("utf-8"))
-            results = payload.get("resultList", {}).get("result", [])
-            retrieved_at = datetime.fromisoformat(str(entry["retrieved_at"]))
-            for result in results:
-                record = record_from_core_result(
-                    result,
-                    retrieved_at=retrieved_at,
-                    query_family=family.family,
-                    query_string=str(manifest["query"]),
-                    synonym=bool(manifest["synonym"]),
-                    api_endpoint=str(manifest["api_endpoint"]),
-                    api_version=_first_api_version(manifest),
-                    raw_payload_path=str(page_path.relative_to(self.data_root)),
-                    raw_payload_sha256=str(entry["sha256"]),
-                    corpus_release=corpus_release,
-                )
-                key = f"{record.source}:{record.ext_id}"
-                if key in seen:
-                    duplicates.append(key)
-                    continue
-                seen.add(key)
-                records.append(
-                    _with_full_text_status(record, full_text_articles, raw_dir, self.data_root)
-                )
 
         frame = pd.DataFrame([record.model_dump() for record in records])
         out_dir = dest_dir if dest_dir is not None else self.processed_release_dir(corpus_release)
@@ -445,6 +417,7 @@ class LiteratureAdapter(DatasetAdapter):
                 "corpus_release": corpus_release,
                 "records": len(records),
                 "duplicate_ids": duplicates,
+                "excluded_patent_ids": excluded_patents,
                 "full_text_tallies": {
                     key: value
                     for key, value in manifest.get("full_text", {}).items()
@@ -460,11 +433,77 @@ class LiteratureAdapter(DatasetAdapter):
                 "source_record": source_record,
                 "records": len(records),
                 "duplicates": len(duplicates),
+                "excluded_patents": len(excluded_patents),
                 "corpus_release": corpus_release,
             },
         )
 
     # -- helpers -----------------------------------------------------------
+
+    def source_records(
+        self, dataset_id: str, source_path: Path | None = None
+    ) -> list[SourceRecord]:
+        """Return the verified snapshot's :class:`SourceRecord` list (no Parquet write).
+
+        Same sha256 verification and duplicate handling as :meth:`import_data`;
+        used by the store bridge so downstream layers consume the exact records
+        the adapter builds.
+        """
+        family = self._family_for(dataset_id)
+        raw_dir = source_path if source_path is not None else self._latest_snapshot(family.family)
+        manifest = self._load_manifest(raw_dir)
+        records, _duplicates, _excluded = self._build_source_records(family, raw_dir, manifest)
+        return records
+
+    def _build_source_records(
+        self, family: QueryFamily, raw_dir: Path, manifest: dict[str, Any]
+    ) -> tuple[list[SourceRecord], list[str], list[str]]:
+        """Parse verified core pages into records.
+
+        Duplicates are kept once and counted; ``SRC:PAT`` patent records are
+        excluded per the dossier's CORE disposition, with their ids returned so
+        the exclusion lands in provenance (raw payloads retain them verbatim).
+        """
+        corpus_release = str(manifest["corpus_release"])
+        full_text_articles: dict[str, dict[str, Any]] = manifest.get("full_text", {}).get(
+            "articles", {}
+        )
+        records: list[SourceRecord] = []
+        seen: set[str] = set()
+        duplicates: list[str] = []
+        excluded_patents: list[str] = []
+        for entry in manifest["core_pages"]:
+            page_path = raw_dir / str(entry["name"])
+            verify_payload(page_path)
+            payload = json.loads(page_path.read_bytes().decode("utf-8"))
+            results = payload.get("resultList", {}).get("result", [])
+            retrieved_at = datetime.fromisoformat(str(entry["retrieved_at"]))
+            for result in results:
+                record = record_from_core_result(
+                    result,
+                    retrieved_at=retrieved_at,
+                    query_family=family.family,
+                    query_string=str(manifest["query"]),
+                    synonym=bool(manifest["synonym"]),
+                    api_endpoint=str(manifest["api_endpoint"]),
+                    api_version=_first_api_version(manifest),
+                    raw_payload_path=str(page_path.relative_to(self.data_root)),
+                    raw_payload_sha256=str(entry["sha256"]),
+                    corpus_release=corpus_release,
+                )
+                key = f"{record.source}:{record.ext_id}"
+                if record.source == "PAT":
+                    if key not in excluded_patents:
+                        excluded_patents.append(key)
+                    continue
+                if key in seen:
+                    duplicates.append(key)
+                    continue
+                seen.add(key)
+                records.append(
+                    _with_full_text_status(record, full_text_articles, raw_dir, self.data_root)
+                )
+        return records, duplicates, excluded_patents
 
     def _latest_snapshot(self, family: str) -> Path:
         base = self.raw_base_dir / family

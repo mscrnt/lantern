@@ -27,6 +27,10 @@ data/results/*
 !data/processed/.gitkeep
 !data/cache/.gitkeep
 !data/results/.gitkeep
+# The DuckDB file is a REBUILDABLE catalog of views over Parquet plus the
+# novelty search log (ADR-0002): never the sole home of data, never committed.
+data/lantern.duckdb
+data/lantern.duckdb.wal
 
 # Run outputs — reproducible from config; not committed
 runs/*

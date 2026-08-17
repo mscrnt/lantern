@@ -175,6 +175,20 @@ def test_depmap_is_no_longer_a_stub(tmp_path: Path) -> None:
     assert not isinstance(adapter, StubDatasetAdapter)
 
 
+def test_literature_is_no_longer_a_stub(tmp_path: Path) -> None:
+    # Full coverage of the real adapter lives in tests/test_literature_adapter.py.
+    adapter = get_adapter("literature", tmp_path)
+    assert isinstance(adapter, LiteratureAdapter)
+    assert not isinstance(adapter, StubDatasetAdapter)
+    assert adapter.version() is None  # moving source: the pin is the corpus release
+    dataset_ids = [info.dataset_id for info in adapter.available_datasets()]
+    assert dataset_ids == [
+        "europepmc-core",
+        "europepmc-drug-baseline",
+        "europepmc-seed-supplement",
+    ]
+
+
 # --- synthetic generator ----------------------------------------------------
 
 

@@ -1,0 +1,194 @@
+# Frozen novelty-check contract, scope v3 (M-L4, lexical, zero-LLM).
+#
+# This file IS the search scope. Every query LANTERN runs against a candidate
+# symbol is rendered from a template below, so a recorded outcome can be
+# reproduced query-for-query. Nothing here is composed at run time: an LLM may
+# PROPOSE term blocks (CLAUDE.md "query construction"), a human writes them
+# here, and only then can they be executed (dossier 0006 §4.2).
+#
+# Scope v3 changes over v2 (registered in NOVELTY_SCOPE_VERSIONS):
+#   1. Every template carries an explicit SRC restriction, so the databases a
+#      query DECLARES are the databases Europe PMC actually SEARCHES (v2's
+#      unrestricted queries searched every indexed source, patents included,
+#      while declaring MED/PMC/PPR).
+#   2. The MSI term block is defined ONCE (term_blocks.msi) and referenced by
+#      all three templates, so the ambiguity probe's hit set is a superset of
+#      the evidence probes it gates BY CONSTRUCTION (v2's ambiguity probe used
+#      a 5-term block that dropped two MMR terms the evidence probe searched).
+#   3. The ambiguity ceiling's calibration below was re-measured against THIS
+#      file's ambiguity template, not a neighbouring query.
+#
+# Fielded queries are mandatory. Measured 2026-08-17 by the dossier:
+#   WRN AND "microsatellite instability"                        -> 744 hits,
+#     whose top-3-by-citation were three generic DNA-damage reviews;
+#   TITLE_ABS:"WRN" AND TITLE_ABS:"microsatellite instability"  ->  72 hits;
+#   the same plus a dependency block                            ->  48 hits.
+# Unfielded retrieval is measurably worthless here, so unfielded terms are
+# rejected by the loader rather than discouraged in a comment.
+
+schema_version: 1
+check_id: literature-novelty-v1
+scope_version: v3-lexical-europepmc
+corpus_release: 2026-08-17-2
+
+# synonym is pinned explicitly: the dossier measured that flipping it changes
+# hit counts (744 -> 745 on one probe), so it is provenance, not a default.
+synonym: false
+result_type: lite
+page_size: 25
+
+# The symbol-ambiguity ceiling, calibrated against THIS contract's frozen
+# ambiguity-probe template (the 7-term MSI block + SRC restriction below).
+# Measured live 2026-08-17, Europe PMC REST API version 6.9, synonym=false:
+#   SET      850   (an English word; none of the top hits concern the gene)
+#   WRN       80   (the highest genuinely gene-specific symbol measured)
+#   ATR       49
+#   MAX       15
+#   RPL22L1    8
+#   DHX9       4
+#   TMEM249    0
+# 300 sits above every measured true-positive symbol and far below the
+# English-word case. A candidate above it is queued for human query refinement
+# and is NEVER silently truncated to a readable top-N.
+#
+# Historical note, kept so the numbers cannot be conflated again: dossier 0006
+# §3.2's often-quoted SET 778 / ATR 205 / WRN 141 figures were measured on a
+# DIFFERENT query (the bare title/abs + "microsatellite instability" pair,
+# 0006 §3.2 "title/abs + MSI" column), and 0006 §4.2 measured WRN at 72 on
+# TITLE_ABS:"WRN" AND TITLE_ABS:"microsatellite instability". Neither is a
+# measurement of this file's ambiguity template; the table above is.
+ambiguity_ceiling: 300
+ambiguity_rationale: >-
+  Frozen from live 2026-08-17 measurements of THIS contract's ambiguity-probe
+  template (id ambiguity-probe: the symbol against the shared 7-term MSI block
+  with the SRC restriction; Europe PMC REST 6.9, synonym=false): the highest
+  genuinely gene-specific symbol measured was WRN at 80 hits (ATR 49, MAX 15,
+  RPL22L1 8, DHX9 4, TMEM249 0), while the English-word symbol SET returned 850
+  hits none of which concerned a gene called SET. 300 separates the two
+  populations with margin on both sides. Dossier 0006's SET 778 / ATR 205 /
+  WRN 141 figures were measured on a different query (title/abs symbol +
+  "microsatellite instability" only) and calibrate nothing in this file. The
+  ceiling is a study parameter, not a tuning knob: changing it changes the
+  recorded scope and belongs in a new checker release with its own
+  scope_version.
+
+date_window: >-
+  No date restriction. Every year Europe PMC indexes is in scope for the live
+  arm; the local arm is bounded by the corpus snapshot named in corpus_release,
+  which cannot contain anything published after it was taken.
+
+# Cards attached per candidate. The HIT COUNT is always recorded in full; this
+# caps how many RETRIEVED records are turned into quote-bound cards — curated
+# M-L3 seed cards attach outside this budget and are counted separately — and
+# the remainder is reported as hits_not_attached_as_cards, never hidden.
+max_cards_per_candidate: 6
+
+# Term blocks are defined ONCE and referenced as {block:NAME} inside templates;
+# the loader expands them before validation, so the executed query strings are
+# recorded fully expanded while the blocks stay single-sourced.
+term_blocks:
+  msi: >-
+    (TITLE_ABS:"microsatellite instability" OR
+    TITLE_ABS:"microsatellite unstable" OR TITLE_ABS:"MSI-H" OR
+    TITLE_ABS:"MSI-high" OR TITLE_ABS:"mismatch repair deficient" OR
+    TITLE_ABS:"mismatch repair-deficient" OR TITLE_ABS:"dMMR")
+  sources: >-
+    (SRC:"MED" OR SRC:"PMC" OR SRC:"PPR")
+
+templates:
+  - id: msi-dependency-title-abs
+    purpose: evidence
+    template: >-
+      TITLE_ABS:"{alias}" AND {block:msi} AND
+      (TITLE_ABS:"synthetic lethal" OR TITLE_ABS:"synthetic lethality" OR
+      TITLE_ABS:"CRISPR screen" OR TITLE_ABS:"gene dependency" OR
+      TITLE_ABS:"genetic dependency" OR TITLE_ABS:"dependency" OR
+      TITLE_ABS:"essential" OR TITLE_ABS:"vulnerability" OR
+      TITLE_ABS:"knockout" OR TITLE_ABS:"knockdown") AND {block:sources}
+    databases: [MED, PMC, PPR]
+    note: >-
+      The primary evidence probe: symbol AND the shared MSI/dMMR block AND a
+      dependency/essentiality term, all restricted to title and abstract, over
+      exactly the declared source databases. This is the query whose hits are
+      read for supporting quotes.
+  - id: msi-preprints
+    purpose: evidence
+    template: >-
+      TITLE_ABS:"{alias}" AND {block:msi} AND SRC:"PPR"
+    databases: [PPR]
+    note: >-
+      Preprints must be queried explicitly or they are missed: three of the five
+      strongest WRN-resistance sources in dossier 0003 are bioRxiv preprints. A
+      preprint is mechanically tiered as such and never as peer-reviewed. Uses
+      the same shared MSI block as every other probe.
+  - id: ambiguity-probe
+    purpose: ambiguity
+    template: >-
+      TITLE_ABS:"{alias}" AND {block:msi} AND {block:sources}
+    databases: [MED, PMC, PPR]
+    note: >-
+      The mandatory symbol-ambiguity guard: the symbol against the SAME shared
+      MSI block the evidence probes use, over the same declared sources — a
+      superset of both evidence probes by construction. An English-word gene
+      symbol blows this up (SET -> 850, measured 2026-08-17 on this template)
+      long before the narrower evidence probes look reasonable, which is
+      exactly the signal the ceiling is set against.
+
+# Alias expansion. Exact-symbol matching only, one alias per line, human
+# curated: no alias service is wired in, and the gap is declared rather than
+# papered over.
+alias_source: >-
+  Hand-curated from the frozen study contract
+  studies/msi-high-discovery-001.yaml (novelty_baseline.entries aliases) and
+  dossier 0003 §5.6. No HGNC or other alias-resolution service is called by this
+  release.
+alias_coverage_gap: >-
+  ALIAS COVERAGE IS INCOMPLETE AND THIS IS RECORDED, NOT ASSUMED AWAY: aliases
+  come from a hand-curated table, so a candidate whose literature uses a synonym
+  absent from this file can be searched under a name the literature does not
+  use. A zero-hit result for such a symbol reflects the alias table as much as
+  the literature. Wiring an alias-resolution service (HGNC) is future work.
+aliases:
+  TTC37: [SKIC3]
+  SKIC3: [TTC37]
+  NBN: [NBS1]
+  PPM1D: [WIP1]
+  ERCC4: [XPF]
+  RPL22L1: [RPL22-like 1]
+  PELO: [pelota]
+  HSD17B10: [ABAD, HADH2]
+  MRPL33: [MRP-L33]
+  EARS2: [MSE1]
+  PDS5A: [SCC-112]
+  CDAN1: [codanin-1]
+  ESPL1: [separase]
+  RNPC3: [RBM40]
+  TRNAU1AP: [SECP43]
+  PRPF39: [PRP39]
+  WDR74: [NRAP]
+  RPS23: [S23]
+
+notes:
+  - >-
+    ZERO LLM: this release runs no model of any kind. It records what was
+    retrieved and quoted, never whether a retrieved record supports or
+    contradicts a candidate. Stance is the review stage's job (M-L5, ADR-0016)
+    and is stored as a StanceRecord, never as a claim.
+  - >-
+    NO SEMANTIC CHANNEL: semantic_channel is 'disabled' on every search record
+    this release writes. A dense-only or lexical-only check has different blind
+    spots, and the degraded channel is written onto every card rather than left
+    implicit (dossier 0006 §4.4).
+  - >-
+    TWO ARMS, RECORDED SEPARATELY: the local arm searches the corpus snapshot,
+    the live arm re-runs the identical frozen query string against Europe PMC.
+    A snapshot cannot contain a paper published after it was taken, which is the
+    dossier's dense-only novelty trap in another guise, so a snapshot-only check
+    is never sufficient on its own.
+  - >-
+    CORPUS RELEASE 2026-08-17-2 is a re-bridge of the 2026-08-17 adapter
+    snapshots (same raw payloads, same fetch) after a bridge extraction fix:
+    release -1's mesh_heading_list, chemical_list and full_text_url_list
+    columns were silently empty and its full texts carried no record-level
+    checksum. The store is append-only within a release, so the fix ships as a
+    new release rather than an in-place edit.

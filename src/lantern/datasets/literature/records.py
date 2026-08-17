@@ -85,6 +85,7 @@ class SourceRecord(BaseModel):
     # bibliographic fields (verbatim)
     title: str | None = None
     author_string: str | None = None
+    author_list_json: str | None = None
     journal_title: str | None = None
     first_publication_date: str | None = None
     pub_year: str | None = None
@@ -188,6 +189,7 @@ def record_from_core_result(
         doi=_string_or_none(result.get("doi")),
         title=_string_or_none(result.get("title")),
         author_string=_string_or_none(result.get("authorString")),
+        author_list_json=_json_or_none(result.get("authorList")),
         journal_title=journal_title,
         first_publication_date=_string_or_none(result.get("firstPublicationDate")),
         pub_year=_string_or_none(result.get("pubYear")),

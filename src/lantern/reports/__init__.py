@@ -15,6 +15,7 @@ from lantern.reports.figures import (
     plot_group_comparison,
     plot_volcano,
 )
+from lantern.reports.literature import render_literature_check_report
 from lantern.reports.markdown import (
     citation_line,
     format_number,
@@ -36,6 +37,7 @@ __all__ = [
     "plot_volcano",
     "render_demo_report",
     "render_discovery_report",
+    "render_literature_check_report",
     "render_reproduction_report",
     "steps_table",
 ]

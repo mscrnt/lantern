@@ -42,8 +42,13 @@ app = typer.Typer(
 )
 datasets_app = typer.Typer(help="Dataset adapter operations.", no_args_is_help=True)
 runs_app = typer.Typer(help="Inspect recorded analysis runs.", no_args_is_help=True)
+literature_app = typer.Typer(
+    help="Literature evidence subsystem: seed card set and novelty checking.",
+    no_args_is_help=True,
+)
 app.add_typer(datasets_app, name="datasets")
 app.add_typer(runs_app, name="runs")
+app.add_typer(literature_app, name="literature")
 
 console = Console()
 
@@ -462,6 +467,142 @@ def discover(
     console.print(f"Results: {summary.json_path}")
     console.print(f"Inspect with: lantern runs show {summary.run_id}")
     console.print(Panel.fit(f"[bold yellow]{DISCOVERY_BANNER}[/bold yellow]"))
+
+
+@literature_app.command("seed")
+def literature_seed(
+    corpus_release: str = typer.Option(
+        ..., "--corpus-release", help="Corpus release to seed against, e.g. 2026-08-17-1."
+    ),
+    write: bool = typer.Option(
+        True, "--write/--dry-run", help="Write the cards to the literature store."
+    ),
+) -> None:
+    """Build the M-L3 seeded WRN card set from the stored corpus.
+
+    Every claim quote is validated verbatim against the stored source text as
+    the cards are built; a source the corpus does not hold produces NO card and
+    is reported as missing rather than invented.
+    """
+    from lantern.literature.check import (  # local import: keeps CLI startup light
+        LiteratureCheckError,
+        seed_corpus_cards,
+    )
+
+    settings = load_settings()
+    try:
+        seed = seed_corpus_cards(
+            data_root=settings.data_dir, corpus_release=corpus_release, write=write
+        )
+    except (LiteratureCheckError, ValueError, OSError) as exc:
+        console.print(f"[red]error:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    table = Table(title=f"Seeded evidence cards ({corpus_release})")
+    table.add_column("Seed key", style="bold")
+    table.add_column("Source")
+    table.add_column("Tier")
+    table.add_column("Tier method")
+    table.add_column("Claims")
+    for card, spec in zip(seed.cards, seed.specs, strict=True):
+        table.add_row(
+            spec.key,
+            card.source.source_id,
+            card.tier_display,
+            card.tier_method or "-",
+            str(len(card.claims)),
+        )
+    console.print(table)
+    if seed.missing_source_ids:
+        console.print(
+            "[yellow]Sources named by the seed spec but ABSENT from the corpus "
+            f"(no card invented):[/yellow] {', '.join(seed.missing_source_ids)}"
+        )
+    console.print(
+        f"{len(seed.registry_records)} WRN trial registry record(s) and "
+        f"{len(seed.cautionary_registry_records)} cautionary precedent(s): every one "
+        "hasResults=false, tier trial_registry_record, never evidence."
+    )
+    console.print(f"{len(seed.negative_evidence)} negative-evidence record(s) carried.")
+    if not write:
+        console.print("[yellow]Dry run: nothing written to the store.[/yellow]")
+
+
+@literature_app.command("check")
+def literature_check(
+    run_id: str = typer.Argument(..., help="Discovery run id to check, e.g. 2026-08-17-...-012."),
+    config: Path | None = typer.Option(
+        None, "--config", help="Frozen novelty-check contract YAML (default: studies/)."
+    ),
+    live: bool = typer.Option(
+        True,
+        "--live/--offline",
+        help="Query Europe PMC live in addition to the local corpus snapshot.",
+    ),
+) -> None:
+    """Check a discovery run's candidates against the literature, mutating nothing.
+
+    Writes a NEW run recording, per candidate, every query executed, the hit
+    counts, the scope and the outcome from the six-outcome vocabulary. The
+    checked run is opened read-only; its cards keep the flags its own scan
+    produced. No language model is involved at any point.
+    """
+    from lantern.literature.check import (  # local import: keeps CLI startup light
+        CHECK_BANNER,
+        DEFAULT_CONFIG_RELPATH,
+        LiteratureCheckError,
+        run_literature_check,
+    )
+
+    settings = load_settings()
+    config_path = (
+        config.expanduser().resolve()
+        if config is not None
+        else settings.project_root / DEFAULT_CONFIG_RELPATH
+    )
+    client = None
+    if live:
+        from lantern.datasets.literature.client import EuropePmcClient
+
+        client = EuropePmcClient()
+    console.print(Panel.fit(f"[bold yellow]{CHECK_BANNER}[/bold yellow]"))
+    try:
+        summary = run_literature_check(
+            run_id,
+            data_root=settings.data_dir,
+            runs_root=settings.runs_dir,
+            config_path=config_path,
+            client=client,
+        )
+    except (LiteratureCheckError, RunError, ValueError, FileNotFoundError, OSError) as exc:
+        console.print(f"[red]error:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    console.print(f"[bold]Run completed:[/bold] {summary.run_id}")
+    console.print(
+        f"Checked {summary.n_candidates} candidate(s) of {summary.source_run_id} "
+        f"against corpus release {summary.corpus_release} "
+        f"(live arm {'enabled' if summary.live_arm else 'disabled'})."
+    )
+    table = Table(title="Upgraded novelty flags (a recorded scope, never a novelty claim)")
+    table.add_column("Candidate", style="bold")
+    table.add_column("Before")
+    table.add_column("After")
+    table.add_column("Local hits")
+    table.add_column("Live hits")
+    table.add_column("Citations")
+    for result in summary.results:
+        table.add_row(
+            result.symbol,
+            result.previous_flag or "-",
+            result.outcome,
+            str(result.local_hits),
+            str(result.live_hits),
+            str(len(result.cards)),
+        )
+    console.print(table)
+    console.print(f"Report:  {summary.report_path}")
+    console.print(f"Results: {summary.json_path}")
+    console.print(f"Checked run {summary.source_run_id} was NOT modified.")
+    console.print(Panel.fit(f"[bold yellow]{CHECK_BANNER}[/bold yellow]"))
 
 
 @app.command()

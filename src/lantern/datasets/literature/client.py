@@ -122,6 +122,9 @@ class SearchPage:
     results: tuple[dict[str, Any], ...]
     raw: bytes
     url: str
+    #: HTTP status observed on the response this page was decoded from —
+    #: recorded from the transport, never asserted by the caller.
+    http_status: int = 200
 
 
 @dataclass
@@ -279,6 +282,7 @@ class EuropePmcClient:
             results=results,
             raw=response.body,
             url=response.url,
+            http_status=response.status,
         )
 
     def search_pages(

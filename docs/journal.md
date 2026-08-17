@@ -135,3 +135,16 @@ Two blocking findings, six major, five minor. Generators fixed, never artifacts;
 
 - **🧭 Published candidate slate (read me):** https://claude.ai/code/artifact/0f607b2f-c62a-4b94-a95e-292ef67287c6
 - Literature subsystem workflow (M-L1..L4, zero-LLM by design) launched: evidence-card custody, real Europe PMC corpus ingest (CORE ~2,166 records), seeded WRN card set, lexical novelty checker — ending with a real `lantern literature check` over the 15 discovery candidates. ADRs 0014–0016 (card schema; corpus storage; pydantic-ai LLM strategy for M-L5) authored inside it.
+
+## 2026-08-17 — Public release
+
+- **LANTERN is public: https://github.com/mscrnt/lantern** (Apache-2.0, CITATION.cff). Fresh-start release commit `e618b7d` built from HEAD's tree via commit-tree — full local history stays private; no internal addresses anywhere in public history (scrub verified against HEAD).
+- Publishing flow going forward: after each local milestone commit, snapshot HEAD's tree onto the `public` branch (`git commit-tree <tree> -p public`) and push — public continuity without exposing local WIP history.
+
+## 2026-08-17 — Literature subsystem M-L1..L4 LANDED (run 2026-08-17-literature-check-016)
+
+- **The novelty verdicts are in — all 11 UNCHECKED-NOVEL candidates → NOVELTY-CHECKED-NEGATIVE**: RNPC3, TRNAU1AP, WDR74, HSD17B10, CDAN1, ESPL1, PRPF39, EARS2, PDS5A, RPS23, MRPL33. Zero hits in both the local 3,277-record corpus and live Europe PMC fielded probes; every verdict carries its full recorded scope (87+87 queries, verbatim strings, databases, hit counts, ambiguity probes, the alias-gap declaration, and the absence sentence: absence of retrieved evidence within recorded scope, NOT evidence of novelty — lexical-only, semantic channel pending M-L6).
+- Checker self-validation: with the baseline disabled, all 4 known genes flip to KNOWN-LITERATURE (WRN 116 local hits/13 cards) and all 11 others stay negative — perfect separation.
+- Real corpus ingested (release 2026-08-17-2): CORE 2,377 + drug-baseline 1,321 + seed-supplement → 3,277 unified sources, 474 MB raw custody with sha256 sidecars; corpus drift vs dossier reference recorded (+9.8%; the dossier never preserved its literal query string — v1 is a frozen reconstruction). Chan 2019's own fullTextXML 404 reproduced and stored as data.
+- 18 seeded WRN-program evidence cards (incl. the MUS81-vs-MRN conflict recorded as two sides, VVD identity held apart as identity_unverified, preprints/review mechanically tiered). Adversarial review: 13 findings (1 blocking — verbatim abstract text embedded in seed.py, a licensing violation caught by our own enforcement; replaced with offset+sha256 QuoteRefs; history audit: never published). 564 tests; ADRs 0015/0016/0017.
+- Study record: `docs/research/0007-literature-check-001.md`. Next: M-L5..L7 (Overlord extraction via pydantic-ai + guided decoding; Qwen3-Embedding-8B semantic channel on the 5090, gated on measured recall delta vs this lexical baseline).
