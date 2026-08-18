@@ -880,12 +880,34 @@ def test_semantic_channel_state_is_recorded_never_implied() -> None:
         make_search(semantic_channel="enabled")
     with pytest.raises(RECORD_ERROR, match="size of the corpus"):
         make_search(semantic_channel="enabled", embedding_model_id="synthetic/embedder")
+    # M-L6 strengthened this contract: a model id and a corpus size are no longer
+    # enough. An enabled dense channel must record the rung it ran on, the pinned
+    # revision, the vector dimension, the retrieval depth, the similarity
+    # threshold and the admission rule — because a negative produced with an
+    # unrecorded depth or threshold is not an auditable scope.
+    with pytest.raises(RECORD_ERROR, match="full scope"):
+        make_search(
+            semantic_channel="enabled",
+            embedding_model_id="synthetic/embedder",
+            embedding_corpus_size=2166,
+        )
     record = make_search(
         semantic_channel="enabled",
+        semantic_channel_name="semantic-dense-synthetic-embedder",
         embedding_model_id="synthetic/embedder",
+        embedding_model_revision="0" * 40,
+        embedding_dim=4,
         embedding_corpus_size=2166,
+        semantic_top_k=50,
+        semantic_similarity_threshold=0.5,
+        semantic_admission_rule="synthetic fixture admission rule",
     )
     assert record.semantic_channel == "enabled"
+    assert record.semantic_channel_name == "semantic-dense-synthetic-embedder"
+    assert record.embedding_dim == 4
+    # ... and a channel that did NOT run cannot carry a scope either.
+    with pytest.raises(RECORD_ERROR, match="has no scope"):
+        make_search(semantic_channel_name="semantic-dense-synthetic-embedder")
 
 
 def test_novelty_provenance_carries_the_scope_verbatim() -> None:

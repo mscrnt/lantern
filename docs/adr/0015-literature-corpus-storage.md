@@ -1,7 +1,8 @@
 # ADR-0015: Literature corpus — definition, acquisition, storage, licensing
 
 - **Status:** Accepted
-- **Date:** 2026-08-17
+- **Date:** 2026-08-17 (amended in place 2026-08-18 — Decision 4a records the
+  embedding and retrieval parameters actually adopted after the M-L6 gate ran)
 - **Governs:** `src/lantern/datasets/literature/` (M-L2 adapter),
   `data/raw/literature/`, `data/processed/literature/`
 - **Grounded by:** `docs/research/0006-literature-subsystem-groundwork.md`
@@ -186,6 +187,64 @@ tables must carry `dim` as a column/metadata and cast on read
 metadata and an index may be queried only by the model that built it —
 that rule lands with M-L6, but the storage contract is fixed here.
 
+### Decision 4a — the embedding and retrieval parameters actually adopted (M-L6)
+
+*Added 2026-08-18, after the M-L6 gate ran. Everything below is a MEASURED
+outcome recorded in study
+[0009](../research/0009-ml6-semantic-channel.md), not a plan. The gate
+(`ml6-recall-gate-v1`, sha256 `7f15110a8131a2cb8d8e811d6fd2aa0bb5a72ff9f91f95e9225a8ed2387fe5ba`)
+was frozen and hashed before any channel was measured.*
+
+| Parameter | Adopted | Basis |
+|---|---|---|
+| Embedding model | **`Qwen/Qwen3-Embedding-8B`** | dossier 0006 §2.1/§2.2b; TRECCOVID 94.99, strongest Apache-2.0 row |
+| Pinned revision | **`1d8ad4ca9b3dd8059ad90a75d4983776a23d44af`** | fetched and pinned at implementation, closing the dossier's deliberately empty sha row |
+| Dimension | **4096**, fp32 on disk, BF16 compute | read from the snapshot's `1_Pooling/config.json` |
+| Pooling | **last token** | read from the snapshot, re-asserted at every index build |
+| Normalization | **yes** (`Normalize` module present) → cosine is an inner product | read from `modules.json` |
+| Query prefix | **`Instruct: {task}\nQuery:`** with a LANTERN-specific task string | the model's own `config_sentence_transformers.json` |
+| Document prefix | **empty** — the asymmetry is the model's convention | same file |
+| Chunking | **one chunk per source: title + abstract**, `max_seq_length` 2048 | parity with the lexical arm's `TITLE_ABS` scope; stored OA full text is NOT embedded in v1 |
+| Retrieval | **brute-force `array_cosine_distance` over Parquet**, no `vss`, no index | Decision 4 above; measured 0.23–0.90 s per query over 3,277 vectors |
+| top-k | **50** | frozen before measurement |
+| Similarity threshold | **0.50** cosine on unit vectors | frozen before measurement; admitted similarities observed 0.54–0.85, so it did little work at this operating point |
+| Admission rule | top-k ∧ threshold ∧ **symbol/alias present word-bounded in the stored title or abstract** | a stated bound: the dense arm widens the *context* requirement, not the *symbol* requirement |
+| **Reranker** | **NONE — measured and rejected** | `Qwen3-Reranker-0.6B` @ `e61197ed45024b0ed8a2d74b80b4d909f1255473` lost recall (0.971 → 0.676 at keep-20) and bought no precision (0.324 → 0.319); its ordering was never better than raw cosine at any depth (R@10 0.618 vs 0.706, R@20 0.676 vs 0.794) |
+
+**Measured on this workstation (replacing the dossier's `UNVERIFIED` VRAM
+arithmetic).** Full corpus 3,277/3,277 chunks embedded in **123.41 s**
+(26.55 chunks/s, batch 16) at **21.94 GiB peak allocated / 24.50 GiB
+reserved** — the arithmetic estimate was 14.09 GiB weights-only, so
+activations, CUDA context and WSL2 overhead cost ~7.8 GiB more than
+params × 2 bytes predicts. The reranker's isolated footprint is **1.505 GiB**.
+`torch==2.13.0+cu130` exposes **sm_120** and was confirmed by executing a BF16
+matmul on the RTX 5090, not inferred; no nvcc is required.
+
+The dense scan sits far below this ADR's numeric revisit threshold
+(> ~1M chunks or > 1 s p95): 3,277 chunks, sub-second, zero extensions.
+
+**The A/B the dossier asked for was run against the local reranker only.** The
+optional remote `bge-reranker-v2-m3` comparator was NOT run — GPU work for this
+milestone was deliberately local, and nothing depends on that endpoint. Both
+results the dossier required to be recorded are recorded: the local reranker's,
+and the decision not to pin it.
+
+**Gate outcome:** the embedding channel SHIPS (recall 0.824 → 0.971 pooled;
+5 of the 6 ground-truth pairs the lexical channel missed were recovered, against
+a pre-registered mark of 0.30), **default-off**, behind the optional `gpu` extra.
+The reranker does not ship. The ground truth behind those numbers is small (34
+pairs), partly self-referential and gene-imbalanced; study 0009 §2.2 and §7 carry
+the limitations, and they are asserted in code so they cannot be dropped.
+
+**Index invalidation, restated as an operational rule.** Changing the embedding
+model, its revision, the pooling mode, the normalization flag, the chunking unit
+or the instruction string invalidates the index: it requires a **new corpus
+release and a full re-embed**, never an in-place top-up. Changing `top_k`, the
+similarity threshold or the admission rule does not invalidate the index but
+**does change the recorded search scope**, so it requires a new
+`scope_version` in `NOVELTY_SCOPE_VERSIONS` rather than an edit to the frozen
+contract.
+
 ## Decision 5 — Incremental sync: not on the retiring feed
 
 **The PMC OA Web Service (`oa.fcgi`) retires on or after 2026-08-24** —
@@ -250,3 +309,12 @@ artifacts and are not redistributed**, regardless of the source license.
 - ADR-0016 (LLM provider/model strategy for M-L5+) and the evidence-card
   schema ADR own everything downstream of `SourceRecord`; nothing in this
   ADR licenses any interpretive step.
+- **The GPU chain is an OPTIONAL extra** (`[project.optional-dependencies] gpu`
+  = torch + sentence-transformers), per `CLAUDE.md` § Local Models. The core
+  install, the entire offline test suite, `ruff` and `mypy --strict` all pass
+  with it absent; the semantic channel is the only thing that needs it, it is
+  default-off, and a missing extra raises a typed error naming the extra rather
+  than degrading silently. An embedding model is a retrieval instrument, not a
+  generator: the semantic channel adds no LLM to the pipeline, asserts no fact,
+  and its similarity scores are recorded as retrieval signals that may never
+  enter `evidence_layer_count` or an evidence tier.

@@ -327,7 +327,39 @@ NOVELTY_SCOPE_VERSIONS: Final[dict[str, str]] = {
         "scope: nothing here judges whether a retrieved record supports or "
         "contradicts a candidate, only that it was retrieved."
     ),
+    "v4-lexical-plus-semantic-qwen3-8b": (
+        "the v3-lexical-europepmc scope PLUS an additional dense-retrieval recall "
+        "channel (M-L6): every frozen fielded query of v3 still runs over both the "
+        "local snapshot and live Europe PMC, and in addition each candidate symbol "
+        "and alias is embedded into a natural-language retrieval query and matched "
+        "by brute-force cosine similarity against a local Qwen3-Embedding-8B index "
+        "of the same corpus snapshot's stored titles and abstracts. The semantic "
+        "channel ADDS retrieved records; it never removes, replaces or overrides a "
+        "lexical result, and it is bound by the SAME evidence rules as the lexical "
+        "channel — a retrieved record becomes a quote-bound card only when a "
+        "verbatim span naming the symbol can be extracted from the stored text, so "
+        "a dense hit can never upgrade an outcome on similarity alone. The channel's "
+        "admission rule, model id and revision, vector dimension, top-k, similarity "
+        "threshold and whether a reranker ran are recorded on every search record. "
+        "Only titles and abstracts are embedded (parity with the lexical arm, which "
+        "searches TITLE_ABS), so stored full text is outside this scope. NO LLM "
+        "review stage is part of this scope: nothing here judges whether a "
+        "retrieved record supports or contradicts a candidate, only that it was "
+        "retrieved and by which channel."
+    ),
 }
+
+#: Scope fields an ENABLED semantic channel must fill in. A dense channel that
+#: searched with an unrecorded depth, threshold or admission rule cannot support
+#: an auditable NOVELTY-CHECKED-NEGATIVE (0006 §4.2).
+_SEMANTIC_SCOPE_FIELDS: Final = (
+    "semantic_channel_name",
+    "embedding_model_revision",
+    "embedding_dim",
+    "semantic_top_k",
+    "semantic_similarity_threshold",
+    "semantic_admission_rule",
+)
 
 _NON_REDISTRIBUTABLE: Final = ("non_commercial_only", "other_or_unknown")
 _REVIEW_PUB_TYPES: Final = ("review", "review-article")
@@ -1055,9 +1087,21 @@ class NoveltySearchRecord(_Frozen):
     outcome: NoveltyOutcome
     ambiguity_ceiling: int | None = Field(default=None, ge=0)
     semantic_channel: Literal["enabled", "disabled"] = "disabled"
+    #: Which dense channel ran, by name — "semantic" alone is not a scope, because
+    #: every degradation rung is a different model and therefore a different index
+    #: (0006 §4.3 index-separation rule, §4.4 degradation ladder).
+    semantic_channel_name: str | None = None
     embedding_model_id: str | None = None
     embedding_model_revision: str | None = None
+    embedding_dim: int | None = Field(default=None, ge=1)
     embedding_corpus_size: int | None = Field(default=None, ge=0)
+    semantic_top_k: int | None = Field(default=None, ge=1)
+    semantic_similarity_threshold: float | None = None
+    #: What a dense hit must satisfy before it is admitted as a retrieved record.
+    #: Recorded verbatim so a negative outcome states the filter it passed through.
+    semantic_admission_rule: str | None = None
+    semantic_reranker_model_id: str | None = None
+    semantic_reranker_revision: str | None = None
     review_model_id: str | None = None
     review_prompt_template_sha256: Sha256Hex | None = None
     supporting_claim_ids: tuple[str, ...] = ()
@@ -1093,6 +1137,39 @@ class NoveltySearchRecord(_Frozen):
             raise LiteratureRecordError(
                 f"search {self.search_id!r}: an enabled semantic channel must record "
                 "the size of the corpus it searched"
+            )
+        # An enabled dense channel widens what was searched, so it must widen what
+        # is WRITTEN DOWN by exactly as much: a NOVELTY-CHECKED-NEGATIVE produced
+        # with an unrecorded retrieval depth, threshold or admission rule is not an
+        # auditable scope (0006 §4.2/§4.3).
+        if self.semantic_channel == "enabled":
+            missing = [name for name in _SEMANTIC_SCOPE_FIELDS if getattr(self, name) is None]
+            if missing:
+                raise LiteratureRecordError(
+                    f"search {self.search_id!r}: an enabled semantic channel must record "
+                    f"its full scope; missing {missing}. A dense channel searched with an "
+                    "unrecorded depth, threshold or admission rule cannot support an "
+                    "auditable negative."
+                )
+        else:
+            present = [
+                name
+                for name in (
+                    *_SEMANTIC_SCOPE_FIELDS,
+                    "semantic_reranker_model_id",
+                    "semantic_reranker_revision",
+                )
+                if getattr(self, name) is not None
+            ]
+            if present:
+                raise LiteratureRecordError(
+                    f"search {self.search_id!r}: semantic_channel is 'disabled' but "
+                    f"{present} are set — a channel that did not run has no scope"
+                )
+        if (self.semantic_reranker_model_id is None) != (self.semantic_reranker_revision is None):
+            raise LiteratureRecordError(
+                f"search {self.search_id!r}: a reranker is recorded by id AND pinned "
+                "revision together, or not at all"
             )
         if self.outcome == "NOVELTY-CHECKED-NEGATIVE":
             if not self.queries:

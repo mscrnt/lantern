@@ -27,6 +27,12 @@ dependencies = [
 [project.scripts]
 lantern = "lantern.cli.main:app"
 
+[project.optional-dependencies]
+gpu = [
+    "sentence-transformers>=5.7",
+    "torch>=2.13",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.2",
@@ -59,6 +65,14 @@ plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
 module = ["scipy.*", "matplotlib.*", "pyarrow.*"]
+ignore_missing_imports = true
+
+# The GPU extra is OPTIONAL (CLAUDE.md "Local Models"): `mypy --strict src/lantern`
+# must pass with torch, transformers and sentence-transformers ABSENT, which is
+# the state the core install is in. These modules are imported inside function
+# bodies only, so nothing here weakens typing of the core pipeline.
+[[tool.mypy.overrides]]
+module = ["torch.*", "transformers.*", "sentence_transformers.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

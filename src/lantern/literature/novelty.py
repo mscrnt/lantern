@@ -44,7 +44,7 @@ is M-L5's job (:class:`~lantern.literature.models.StanceRecord`).
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Literal
@@ -72,6 +72,7 @@ if TYPE_CHECKING:
     from lantern.datasets.literature.client import EuropePmcClient
     from lantern.discover.config import NoveltyBaseline, NoveltyBaselineEntry
     from lantern.literature.seed import SeedCardSet
+    from lantern.literature.semantic import SemanticChannel
 
 __all__ = [
     "CHECKER_ASSERTED_BY",
@@ -79,6 +80,8 @@ __all__ = [
     "LIVE_ARM_ENDPOINT",
     "LOCAL_ARM_ENDPOINT",
     "LOCAL_ARM_NOTE",
+    "SEMANTIC_ARM_ENABLED_NOTE",
+    "SEMANTIC_ASSERTED_BY",
     "LocalCorpus",
     "NoveltyCheckConfig",
     "NoveltyCheckConfigError",
@@ -86,8 +89,10 @@ __all__ = [
     "NoveltyChecker",
     "NoveltyQueryError",
     "NoveltyQueryTemplate",
+    "SemanticChannelSpec",
     "load_novelty_config",
     "parse_query",
+    "phrase_pattern",
 ]
 
 #: Fields the local query evaluator understands. An unknown field is an ERROR
@@ -135,8 +140,30 @@ CHECKER_ASSERTED_BY: Final = (
     "plus verbatim quote extraction — zero LLM, no stance judged)"
 )
 
+#: ``asserted_by`` on claims bound to records the DENSE channel returned. The
+#: quote test that produced them is the lexical one, unchanged.
+SEMANTIC_ASSERTED_BY: Final = (
+    "lantern.literature.novelty (M-L6 semantic recall channel: dense-embedding "
+    "retrieval plus the SAME verbatim quote extraction as the lexical arm — zero "
+    "LLM, no stance judged, similarity never treated as evidence)"
+)
+
 _LOCAL_CHANNEL: Final = "local"
 _LIVE_CHANNEL: Final = "live"
+_SEMANTIC_CHANNEL: Final = "semantic"
+
+#: What an ENABLED semantic channel adds, and what it deliberately does not.
+#: Written onto every result whose check ran with the dense arm on.
+SEMANTIC_ARM_ENABLED_NOTE: Final = (
+    "SEMANTIC ARM ENABLED: in addition to every frozen lexical query, a dense "
+    "recall channel searched the same corpus snapshot by embedding similarity. "
+    "It only ADDS retrieved records — it never removes, replaces or reorders a "
+    "lexical result, the frozen baseline stays dispositive, and an admitted dense "
+    "hit still has to pass the SAME verbatim-quote test as a lexical hit before it "
+    "becomes a card. Similarity is a retrieval signal and is never an evidence "
+    "signal. The channel's model, revision, dimension, depth, threshold and "
+    "admission rule are recorded on the search record."
+)
 
 _TOKEN_RE: Final = re.compile(r'\s*(\(|\)|"[^"]*"|[A-Za-z_]+:|AND\b|OR\b|[^\s()]+)')
 #: A symbol may only contain characters that are safe inside a quoted query
@@ -186,7 +213,7 @@ class _FieldTerm:
             haystacks.append(source.title)
         if self.field in {"TITLE_ABS", "ABSTRACT"}:
             haystacks.append(source.abstract_text or "")
-        pattern = _phrase_pattern(self.value)
+        pattern = phrase_pattern(self.value)
         return any(pattern.search(normalize_ws(text)) for text in haystacks)
 
 
@@ -205,8 +232,14 @@ class _BoolTerm:
 _Node = _FieldTerm | _BoolTerm
 
 
-def _phrase_pattern(phrase: str) -> re.Pattern[str]:
-    """Case-insensitive, word-bounded phrase matcher (so ``SET`` never hits ``SETD2``)."""
+def phrase_pattern(phrase: str) -> re.Pattern[str]:
+    """Case-insensitive, word-bounded phrase matcher (so ``SET`` never hits ``SETD2``).
+
+    Public because the semantic channel must admit records with the SAME matcher
+    the lexical arm uses: two channels applying two different notions of "the
+    symbol appears" would not be comparable on the recall measurement that
+    decides whether the dense channel ships.
+    """
     return re.compile(
         rf"(?<![0-9A-Za-z]){re.escape(normalize_ws(phrase))}(?![0-9A-Za-z])",
         re.IGNORECASE,
@@ -332,6 +365,43 @@ class NoveltyQueryTemplate(_Strict):
         return self
 
 
+class SemanticChannelSpec(_Strict):
+    """Frozen parameters of the OPTIONAL dense recall channel, from the study YAML.
+
+    Retrieval depth, similarity threshold, the query template and the pinned
+    model revisions are research parameters, so they live in the version-
+    controlled contract and are copied verbatim onto every search record. A
+    checker release that changes any of them changes its recorded scope and
+    therefore needs a new ``scope_version``.
+    """
+
+    model_id: str = Field(min_length=1)
+    model_revision: str = Field(min_length=1)
+    dim: int = Field(ge=1)
+    top_k: int = Field(ge=1)
+    similarity_threshold: float = Field(ge=-1.0, le=1.0)
+    query_template: str = Field(min_length=1)
+    task_instruction: str = Field(min_length=1)
+    require_alias_mention: bool = True
+    reranker_model_id: str | None = None
+    reranker_revision: str | None = None
+    rerank_keep: int | None = Field(default=None, ge=1)
+    note: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _check_spec(self) -> SemanticChannelSpec:
+        if ALIAS_PLACEHOLDER not in self.query_template:
+            raise NoveltyCheckConfigError(
+                f"semantic query template does not contain {ALIAS_PLACEHOLDER}: a "
+                "template that ignores the candidate symbol searches for something else"
+            )
+        if (self.reranker_model_id is None) != (self.reranker_revision is None):
+            raise NoveltyCheckConfigError(
+                "a reranker is pinned by id AND revision together, or not at all"
+            )
+        return self
+
+
 class NoveltyCheckConfig(_Strict):
     """The frozen contract of one novelty-checker release.
 
@@ -364,6 +434,10 @@ class NoveltyCheckConfig(_Strict):
     aliases: dict[str, tuple[str, ...]] = Field(default_factory=dict)
     alias_source: str = Field(min_length=1)
     alias_coverage_gap: str = Field(min_length=1)
+    #: The M-L6 dense channel. ``None`` = lexical only, which is the default and
+    #: a complete check in its own right (0006 §4.4: only the semantic recall
+    #: channel degrades, and it degrades loudly).
+    semantic: SemanticChannelSpec | None = None
     notes: tuple[str, ...] = ()
 
     @property
@@ -405,6 +479,22 @@ class NoveltyCheckConfig(_Strict):
         ids = [template.id for template in self.templates]
         if len(set(ids)) != len(ids):
             raise NoveltyCheckConfigError(f"duplicate template ids: {sorted(ids)}")
+        # The scope string and the parameters must agree: a contract naming a
+        # semantic scope with no semantic block (or the reverse) would record a
+        # scope it did not search.
+        declares_semantic = "semantic" in self.scope_version
+        if declares_semantic and self.semantic is None:
+            raise NoveltyCheckConfigError(
+                f"scope_version {self.scope_version!r} names a semantic scope but the "
+                "config carries no `semantic:` block: the recorded scope would claim a "
+                "channel that was never parameterised"
+            )
+        if not declares_semantic and self.semantic is not None:
+            raise NoveltyCheckConfigError(
+                f"scope_version {self.scope_version!r} is a lexical scope but the config "
+                "carries a `semantic:` block: register a semantic scope_version instead "
+                "of widening a scope silently"
+            )
         bad_aliases = sorted(
             {
                 alias
@@ -536,6 +626,24 @@ class NoveltyCheckResult:
     hits_not_attached: int = 0
     previous_flag: str | None = None
     live_arm: bool = False
+    #: Whether the OPTIONAL M-L6 dense channel ran for this candidate.
+    semantic_arm: bool = False
+    #: Records ADMITTED by the dense channel (post-threshold, post-admission
+    #: rule), summed over aliases. Never merged with the lexical counts.
+    semantic_hits: int = 0
+    #: Cards built from records ONLY the dense channel returned.
+    semantic_only_cards: tuple[str, ...] = ()
+    semantic_claim_ids: tuple[str, ...] = ()
+    #: True when EVERY supporting claim came from the dense arm — the weakest
+    #: form of KNOWN-LITERATURE, surfaced rather than buried.
+    semantic_only_basis: bool = False
+    #: card_id -> recall channel that produced it ("local" or "semantic"), so a
+    #: reader can tell which arm earned each citation (0006 §2.3: record which
+    #: arm surfaced each card, or a false novelty claim cannot be traced back to
+    #: a missed-recall arm).
+    card_channels: dict[str, str] = field(default_factory=dict)
+    #: source_id -> cosine similarity for dense hits. A RETRIEVAL signal only.
+    semantic_similarity: dict[str, float] = field(default_factory=dict)
 
     @property
     def citations(self) -> tuple[str, ...]:
@@ -558,6 +666,12 @@ class NoveltyCheckResult:
             "live_arm": "enabled" if self.live_arm else "disabled",
             "live_arm_note": None if self.live_arm else LIVE_ARM_DISABLED_NOTE,
             "live_arm_hits": self.live_hits,
+            "semantic_arm": "enabled" if self.semantic_arm else "disabled",
+            "semantic_arm_note": SEMANTIC_ARM_ENABLED_NOTE if self.semantic_arm else None,
+            "semantic_arm_admitted_hits": self.semantic_hits,
+            "semantic_only_card_ids": list(self.semantic_only_cards),
+            "semantic_only_claim_ids": list(self.semantic_claim_ids),
+            "semantic_only_basis": self.semantic_only_basis,
             "hits_not_attached_as_cards": self.hits_not_attached,
             "seed_card_keys": list(self.seed_card_keys),
             "literature_support": [
@@ -570,6 +684,8 @@ class NoveltyCheckResult:
                     "pmid": card.source.pmid,
                     "pmcid": card.source.pmcid,
                     "source_url": card.source.source_url,
+                    "recall_channel": self.card_channels.get(card.card_id, "seed-set"),
+                    "semantic_similarity": self.semantic_similarity.get(card.source.source_id),
                     "evidence_tier": card.tier_display,
                     "tier_mechanical": card.tier_mechanical,
                     "may_satisfy_evidence_layer": card.may_satisfy_evidence_layer,
@@ -611,9 +727,15 @@ class NoveltyChecker:
         baseline: NoveltyBaseline | None = None,
         seed_cards: SeedCardSet | None = None,
         client: EuropePmcClient | None = None,
+        semantic: SemanticChannel | None = None,
         now: Callable[[], datetime] | None = None,
     ) -> None:
-        """Wire the checker to its frozen config, corpus, baseline and arms."""
+        """Wire the checker to its frozen config, corpus, baseline and arms.
+
+        ``semantic`` is the OPTIONAL M-L6 dense recall channel and defaults to
+        ``None`` — the lexical checker is complete without it, and every search
+        record says which state it ran in.
+        """
         if corpus.corpus_release != config.corpus_release:
             raise NoveltyCheckConfigError(
                 f"config pins corpus release {config.corpus_release!r} but the local "
@@ -625,6 +747,13 @@ class NoveltyChecker:
         self.baseline = baseline
         self.seed_cards = seed_cards
         self.client = client
+        self.semantic = semantic
+        if semantic is not None and semantic.corpus_release != corpus.corpus_release:
+            raise NoveltyCheckConfigError(
+                f"semantic channel indexes release {semantic.corpus_release!r} but the "
+                f"local corpus is {corpus.corpus_release!r}: two channels must search "
+                "the same snapshot or their hit counts are not comparable"
+            )
         self._now = now if now is not None else (lambda: datetime.now(UTC))
         self._context_patterns = _template_context_patterns(config)
 
@@ -707,32 +836,59 @@ class NoveltyChecker:
 
     # -- claim binding --------------------------------------------------
 
-    def _card_from_hit(self, source: SourceRecord, aliases: Sequence[str]) -> EvidenceCard | None:
+    def _card_from_hit(
+        self,
+        source: SourceRecord,
+        aliases: Sequence[str],
+        *,
+        channel: str = _LOCAL_CHANNEL,
+    ) -> EvidenceCard | None:
         """Build a co-mention card for one retrieved record, or ``None``.
 
         ``None`` means no verbatim span containing the symbol could be quoted
         from the stored text — which is recorded as an unbound retrieval, never
         discarded and never counted as "nothing found".
+
+        ``channel`` names the recall arm that returned the record. The QUOTE TEST
+        IS IDENTICAL for every channel: a dense hit earns a card on the same
+        verbatim-span rule as a lexical one, so a similarity score can never
+        upgrade an outcome by itself.
         """
         quote = _first_sentence_with_alias(source, aliases, self._context_patterns)
         if quote is None:
             return None
         card_id = derive_card_id(source.source_id, self.corpus.corpus_release)
         mechanical = source.mechanical_tier
-        claim = Claim.from_source(
-            source=source,
-            card_id=card_id,
-            text=(
+        if channel == _SEMANTIC_CHANNEL:
+            text = (
+                f"Co-mention retrieved by the SEMANTIC (dense-embedding) recall "
+                f"channel: Europe PMC record {source.source_id} mentions "
+                f"{aliases[0]} in its title or abstract, and its stored text was "
+                "ranked similar to the frozen MSI-dependency retrieval query by the "
+                "pinned local embedding model. The record did NOT match the frozen "
+                "lexical query. This is a bibliographic fact about what has been "
+                "published, NOT a judgement that the record supports the candidate "
+                "— no stance has been assigned (review stage M-L5), and the "
+                "similarity score is a retrieval signal only."
+            )
+            asserted_by = SEMANTIC_ASSERTED_BY
+        else:
+            text = (
                 f"Lexical co-mention only: Europe PMC record {source.source_id} "
                 f"mentions {aliases[0]} in its title or abstract together with the "
                 "frozen query's MSI and dependency terms. This is a bibliographic "
                 "fact about what has been published, NOT a judgement that the "
                 "record supports the candidate — no stance has been assigned "
                 "(review stage M-L5)."
-            ),
+            )
+            asserted_by = CHECKER_ASSERTED_BY
+        claim = Claim.from_source(
+            source=source,
+            card_id=card_id,
+            text=text,
             quote=quote,
             assertion_method="source_verbatim",
-            asserted_by=CHECKER_ASSERTED_BY,
+            asserted_by=asserted_by,
             cancer_types=(),
         )
         return EvidenceCard(
@@ -789,6 +945,24 @@ class NoveltyChecker:
                     else:
                         evidence_hit_total += live.hit_count or 0
 
+        # The OPTIONAL dense arm, run after every lexical query and recorded as
+        # additional ExecutedQuery rows. It contributes retrieved records; it
+        # removes nothing, and its hits go through the same quote test below.
+        semantic_sources: dict[str, SourceRecord] = {}
+        semantic_similarity: dict[str, float] = {}
+        semantic_hit_total = 0
+        if self.semantic is not None:
+            for alias in aliases:
+                executed, dense_hits = self.semantic.retrieve(
+                    (alias, *(a for a in aliases if a != alias)), executed_at=self._now()
+                )
+                queries.append(executed)
+                semantic_hit_total += executed.hit_count or 0
+                evidence_hit_total += executed.hit_count or 0
+                for dense in dense_hits:
+                    semantic_sources.setdefault(dense.source.source_id, dense.source)
+                    semantic_similarity.setdefault(dense.source.source_id, dense.similarity)
+
         # Curated seed cards first (their claims are human-selected verbatim
         # spans), then retrieved records the seed set does not already cover.
         # The two populations are kept apart end to end: the card budget caps
@@ -800,6 +974,8 @@ class NoveltyChecker:
         attached: list[EvidenceCard] = list(seed_cards_matched)
         attached_ids = {card.source.source_id for card in attached}
         retrieved_cards: list[EvidenceCard] = []
+        semantic_cards: list[EvidenceCard] = []
+        card_channels: dict[str, str] = {}
         unbound = 0
         for source_id, source in local_hits.items():
             if source_id in attached_ids:
@@ -813,13 +989,36 @@ class NoveltyChecker:
             retrieved_cards.append(card)
             attached.append(card)
             attached_ids.add(source_id)
-        not_attached = len([hit for hit in local_hits if hit not in attached_ids])
+            card_channels[card.card_id] = _LOCAL_CHANNEL
+        # Dense-only hits get their OWN budget rather than competing for the
+        # lexical one: otherwise a lexically rich candidate would silently hide
+        # every record the new channel contributed, which is the one thing this
+        # milestone has to be able to see.
+        for source_id, source in semantic_sources.items():
+            if source_id in attached_ids or source_id in local_hits:
+                continue
+            if len(semantic_cards) >= config.max_cards_per_candidate:
+                break
+            card = self._card_from_hit(source, aliases, channel=_SEMANTIC_CHANNEL)
+            if card is None:
+                unbound += 1
+                continue
+            semantic_cards.append(card)
+            attached.append(card)
+            attached_ids.add(source_id)
+            card_channels[card.card_id] = _SEMANTIC_CHANNEL
+        not_attached = len(
+            [hit for hit in {**local_hits, **semantic_sources} if hit not in attached_ids]
+        )
 
         seed_claim_ids = tuple(
             claim.claim_id for card in seed_cards_matched for claim in card.claims
         )
         retrieved_claim_ids = tuple(
-            claim.claim_id for card in retrieved_cards for claim in card.claims
+            claim.claim_id for card in (*retrieved_cards, *semantic_cards) for claim in card.claims
+        )
+        semantic_claim_ids = tuple(
+            claim.claim_id for card in semantic_cards for claim in card.claims
         )
         supporting_claim_ids = tuple(claim.claim_id for card in attached for claim in card.claims)
         ambiguity_max = max(ambiguity_hits) if ambiguity_hits else 0
@@ -832,6 +1031,7 @@ class NoveltyChecker:
             ambiguity_max=ambiguity_max,
             retrieved_claim_ids=retrieved_claim_ids,
             seed_claim_ids=seed_claim_ids,
+            semantic_claim_ids=semantic_claim_ids,
             total_hits=sum(query.hit_count or 0 for query in queries),
             evidence_hits=evidence_hit_total,
             unbound=unbound,
@@ -840,14 +1040,24 @@ class NoveltyChecker:
             attached = []
             supporting_claim_ids = ()
             retrieved_claim_ids = ()
+            semantic_claim_ids = ()
             seed_claim_ids = ()
             seed_keys = ()
-        elif seed_keys:
-            note = (
-                f"{note} Seed-set cards attached (M-L3 curated records LANTERN already "
-                f"holds for this symbol, not necessarily returned by this run's "
-                f"queries): {', '.join(seed_keys)}."
-            )
+            card_channels = {}
+        else:
+            if semantic_claim_ids and self.semantic is not None:
+                note = (
+                    f"{note} Recall channels behind the attached claims: "
+                    f"{len(semantic_claim_ids)} from the dense arm, "
+                    f"{len(retrieved_claim_ids) - len(semantic_claim_ids)} from the "
+                    f"frozen lexical queries, {len(seed_claim_ids)} curated seed-set."
+                )
+            if seed_keys:
+                note = (
+                    f"{note} Seed-set cards attached (M-L3 curated records LANTERN already "
+                    f"holds for this symbol, not necessarily returned by this run's "
+                    f"queries): {', '.join(seed_keys)}."
+                )
 
         # A failed query is visible on EVERY outcome, not only on
         # NOVELTY-CHECK-FAILED: a dispositive baseline match with a partly
@@ -875,7 +1085,11 @@ class NoveltyChecker:
             scope_sentence=NOVELTY_ABSENCE_SENTENCE,
             outcome=outcome,
             ambiguity_ceiling=config.ambiguity_ceiling,
-            semantic_channel="disabled",
+            **(
+                self.semantic.scope_fields()
+                if self.semantic is not None
+                else {"semantic_channel": "disabled"}
+            ),
             supporting_claim_ids=supporting_claim_ids,
             baseline_entry_gene=baseline_entry.gene if baseline_entry is not None else None,
             failure_detail=failure_detail,
@@ -900,6 +1114,17 @@ class NoveltyChecker:
             hits_not_attached=not_attached,
             previous_flag=previous_flag,
             live_arm=self.client is not None,
+            semantic_arm=self.semantic is not None,
+            semantic_hits=semantic_hit_total,
+            semantic_only_cards=tuple(card.card_id for card in semantic_cards),
+            semantic_claim_ids=semantic_claim_ids,
+            semantic_only_basis=bool(semantic_claim_ids)
+            and not seed_claim_ids
+            and len(semantic_claim_ids) == len(retrieved_claim_ids),
+            card_channels=dict(card_channels),
+            semantic_similarity={
+                source_id: round(value, 6) for source_id, value in semantic_similarity.items()
+            },
         )
 
     def _decide(
@@ -911,6 +1136,7 @@ class NoveltyChecker:
         ambiguity_max: int,
         retrieved_claim_ids: Sequence[str],
         seed_claim_ids: Sequence[str],
+        semantic_claim_ids: Sequence[str],
         total_hits: int,
         evidence_hits: int,
         unbound: int,
@@ -984,11 +1210,30 @@ class NoveltyChecker:
             )
         if supporting_claim_ids:
             population_parts: list[str] = []
-            if retrieved_claim_ids:
+            lexical_claim_ids = [
+                claim_id
+                for claim_id in retrieved_claim_ids
+                if claim_id not in set(semantic_claim_ids)
+            ]
+            if lexical_claim_ids:
                 population_parts.append(
-                    f"the search retrieved {len(retrieved_claim_ids)} quote-bound "
-                    "claim(s) mentioning this symbol in the frozen MSI/dependency "
-                    "context"
+                    f"the frozen LEXICAL queries retrieved {len(lexical_claim_ids)} "
+                    "quote-bound claim(s) mentioning this symbol in the frozen "
+                    "MSI/dependency context"
+                )
+            if semantic_claim_ids:
+                # Stated separately and never merged with the lexical population:
+                # a dense hit satisfied a DIFFERENT retrieval condition (topical
+                # similarity inside the MSI x dependency corpus snapshot), not the
+                # frozen phrase condition, and a note that implied otherwise would
+                # be exactly the silent upgrade this channel must not perform.
+                population_parts.append(
+                    f"the SEMANTIC channel retrieved {len(semantic_claim_ids)} "
+                    "quote-bound claim(s) naming this symbol inside the MSI x "
+                    "dependency corpus snapshot. Those records did NOT satisfy the "
+                    "frozen lexical phrase condition: their MSI/dependency context "
+                    "was NOT lexically verified in the quoted span, and a topical "
+                    "similarity score is not a statement about the paper's subject"
                 )
             if seed_claim_ids:
                 population_parts.append(
@@ -996,12 +1241,26 @@ class NoveltyChecker:
                     "LANTERN already holds for this symbol) were attached — curated "
                     "citations, not retrieval results of this run"
                 )
+            semantic_only = (
+                bool(semantic_claim_ids) and not lexical_claim_ids and not seed_claim_ids
+            )
+            basis_warning = (
+                " BASIS IS SEMANTIC-ONLY: every supporting claim came from the dense "
+                "channel, so this outcome rests on a topical match plus a symbol "
+                "mention, with NO lexical confirmation that the record concerns this "
+                "symbol in an MSI/dependency context. Treat it as the weakest form of "
+                "KNOWN-LITERATURE and as a priority case for the M-L5 review stage, "
+                "which is what can actually judge whether the record says anything "
+                "about this candidate."
+                if semantic_only
+                else ""
+            )
             return (
                 "KNOWN-LITERATURE",
                 (
                     "KNOWN-LITERATURE: " + "; ".join(population_parts) + ". This is a "
                     "bibliographic fact — records quoted, not judged to support the "
-                    "candidate (no stance stage runs in M-L4)."
+                    f"candidate (no stance stage runs in M-L4).{basis_warning}"
                 ),
                 True,
             )
@@ -1053,7 +1312,7 @@ def _template_context_patterns(config: NoveltyCheckConfig) -> tuple[re.Pattern[s
     for template in config.templates:
         _collect_text_phrases(parse_query(template.render(_TEMPLATE_PROBE_ALIAS)), phrases)
     phrases.discard(_TEMPLATE_PROBE_ALIAS)
-    return tuple(_phrase_pattern(phrase) for phrase in sorted(phrases))
+    return tuple(phrase_pattern(phrase) for phrase in sorted(phrases))
 
 
 def _first_sentence_with_alias(
@@ -1081,7 +1340,7 @@ def _first_sentence_with_alias(
     abstract = source.abstract_text
     if not abstract:
         return None
-    alias_patterns = [_phrase_pattern(alias) for alias in aliases]
+    alias_patterns = [phrase_pattern(alias) for alias in aliases]
     candidates = [
         sentence.strip()
         for sentence in _SENTENCE_SPLIT_RE.split(abstract)

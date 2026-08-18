@@ -30,6 +30,7 @@ from lantern.literature.models import novelty_provenance_record
 from lantern.literature.novelty import (
     LIVE_ARM_DISABLED_NOTE,
     LOCAL_ARM_NOTE,
+    SEMANTIC_ARM_ENABLED_NOTE,
     LocalCorpus,
     NoveltyChecker,
     load_novelty_config,
@@ -56,6 +57,7 @@ if TYPE_CHECKING:
     from lantern.datasets.literature.client import EuropePmcClient
     from lantern.literature.novelty import NoveltyCheckResult
     from lantern.literature.seed import SeedCardSet
+    from lantern.literature.semantic import SemanticChannel
 
 __all__ = [
     "CHECK_BANNER",
@@ -96,6 +98,7 @@ class LiteratureCheckSummary:
     report_path: Path
     json_path: Path
     live_arm: bool
+    semantic_arm: bool = False
 
 
 def _release_midnight(corpus_release: str) -> datetime:
@@ -106,6 +109,18 @@ def _release_midnight(corpus_release: str) -> datetime:
     to rewrite a stored record with different content.
     """
     return datetime.fromisoformat(corpus_release.rsplit("-", 1)[0]).replace(tzinfo=UTC)
+
+
+def _semantic_scope(semantic: SemanticChannel | None) -> Any:
+    """The semantic channel's full scope, or the literal string ``"disabled"``.
+
+    A disabled channel is written down as disabled; an enabled one is written
+    down in full (model, revision, dim, depth, threshold, admission rule,
+    reranker), because a scope the reader cannot see is not a recorded scope.
+    """
+    if semantic is None:
+        return "disabled"
+    return {**semantic.config.as_dict(), "corpus_size": semantic.corpus_size}
 
 
 def _open_corpus(data_root: Path, corpus_release: str) -> tuple[LiteratureStore, LocalCorpus]:
@@ -156,12 +171,17 @@ def run_literature_check(
     runs_root: Path,
     config_path: Path,
     client: EuropePmcClient | None = None,
+    semantic: SemanticChannel | None = None,
     now: Callable[[], datetime] | None = None,
 ) -> LiteratureCheckSummary:
     """Check one discovery run's candidates and write a new run recording the scope.
 
     ``client`` enables the live Europe PMC arm; ``None`` runs the local arm only
     and records the degradation on every result (:data:`LIVE_ARM_DISABLED_NOTE`).
+
+    ``semantic`` enables the OPTIONAL M-L6 dense recall channel. It defaults to
+    ``None``: the check is complete without a GPU, and every search record states
+    which state the channel ran in rather than leaving it implied.
     """
     manager = RunManager(runs_root)
     source_run = manager.load_run(run_id)
@@ -232,8 +252,9 @@ def run_literature_check(
             "local": LOCAL_ARM_NOTE,
             "live": "enabled" if client is not None else LIVE_ARM_DISABLED_NOTE,
         },
-        "llm": "NONE. M-L4 is a zero-LLM stage; the review stage is M-L5 (ADR-0016).",
-        "semantic_channel": "disabled",
+        "llm": "NONE. Neither the lexical checker nor the semantic channel runs a "
+        "generative model; the review stage is M-L5 (ADR-0016).",
+        "semantic_channel": _semantic_scope(semantic),
     }
     run = manager.create_run(_SLUG, run_config, seed=source_metadata.seed)
     run.write_metadata(status="running")
@@ -244,6 +265,7 @@ def run_literature_check(
         baseline=baseline,
         seed_cards=seed,
         client=client,
+        semantic=semantic,
         now=now,
     )
     results = tuple(
@@ -275,7 +297,9 @@ def run_literature_check(
         "live_arm": "enabled" if client is not None else "disabled",
         "live_arm_note": None if client is not None else LIVE_ARM_DISABLED_NOTE,
         "local_arm_note": LOCAL_ARM_NOTE,
-        "semantic_channel": "disabled",
+        "semantic_channel": _semantic_scope(semantic),
+        "semantic_arm": "enabled" if semantic is not None else "disabled",
+        "semantic_arm_note": SEMANTIC_ARM_ENABLED_NOTE if semantic is not None else None,
         "llm_used": False,
         "n_candidates": len(results),
         "outcomes": outcomes,
@@ -291,8 +315,17 @@ def run_literature_check(
             "evidence of novelty.",
             "Alias coverage is a hand-curated table: a candidate whose literature uses "
             "an undeclared synonym is searched under a name that literature may not use.",
-            "No semantic/embedding channel runs in this release, so a paper that never "
-            "uses the frozen terms is invisible to it.",
+            (
+                "No semantic/embedding channel ran in this check, so a paper that never "
+                "uses the frozen terms is invisible to it."
+                if semantic is None
+                else "The semantic channel widens the CONTEXT requirement, not the SYMBOL "
+                "requirement: its admission rule still needs the symbol (or a declared "
+                "alias) to appear in the stored title or abstract, so a paper that "
+                "discusses the biology without naming the gene remains invisible to "
+                "both channels. Only titles and abstracts are embedded; stored OA full "
+                "text is not in the dense index."
+            ),
             "The checked Discovery run is unchanged; its cards still carry the flags "
             "its own scan produced.",
             "Cards built from records retrieved by THIS check live in this run's "
@@ -383,6 +416,8 @@ def run_literature_check(
                 "outcomes": outcomes,
                 "scope_version": config.scope_version,
                 "live_arm": client is not None,
+                "semantic_arm": semantic is not None,
+                "semantic_scope": _semantic_scope(semantic),
             },
             software=software,
         )
@@ -402,4 +437,5 @@ def run_literature_check(
         report_path=run.report_path,
         json_path=json_path,
         live_arm=client is not None,
+        semantic_arm=semantic is not None,
     )

@@ -1,0 +1,217 @@
+# Frozen novelty-check contract, scope v4 (M-L6: lexical + OPTIONAL dense arm).
+#
+# This file is studies/literature-novelty-v1.yaml with ONE addition: a
+# `semantic:` block parameterising the M-L6 dense recall channel. Every lexical
+# template, term block, alias and the ambiguity ceiling are carried over
+# UNCHANGED and verbatim, so the two contracts differ in exactly one dimension
+# and a difference in outcomes is attributable to the dense arm and nothing
+# else. v1 is untouched and still runs scope v3.
+#
+# The dense channel ADDS a recall arm. It does not replace the lexical one:
+#   * the frozen dossier baseline is still evaluated first and is dispositive;
+#   * every frozen lexical query still runs, in both arms;
+#   * a dense hit still has to pass the SAME verbatim-quote test as a lexical
+#     hit before it becomes a card, so similarity can never upgrade an outcome;
+#   * the channel's model, revision, dimension, depth, threshold and admission
+#     rule are written onto every search record, so a NOVELTY-CHECKED-NEGATIVE
+#     produced with this contract states exactly what the dense arm searched.
+
+schema_version: 1
+check_id: literature-novelty-v2-semantic
+scope_version: v4-lexical-plus-semantic-qwen3-8b
+corpus_release: 2026-08-17-2
+
+synonym: false
+result_type: lite
+page_size: 25
+
+ambiguity_ceiling: 300
+ambiguity_rationale: >-
+  Carried over VERBATIM from studies/literature-novelty-v1.yaml (scope v3) so
+  the two contracts differ only in the semantic block. Frozen from live
+  2026-08-17 measurements of THIS contract's ambiguity-probe template (the
+  symbol against the shared 7-term MSI block with the SRC restriction; Europe
+  PMC REST 6.9, synonym=false): the highest genuinely gene-specific symbol
+  measured was WRN at 80 hits (ATR 49, MAX 15, RPL22L1 8, DHX9 4, TMEM249 0),
+  while the English-word symbol SET returned 850 hits none of which concerned a
+  gene called SET. 300 separates the two populations with margin on both sides.
+  The ceiling gates the LEXICAL ambiguity probe only; the dense arm is bounded
+  by its own top-k and threshold instead, and both bounds are recorded.
+
+date_window: >-
+  No date restriction. Every year Europe PMC indexes is in scope for the live
+  arm; the local arm and the dense index are both bounded by the corpus snapshot
+  named in corpus_release, which cannot contain anything published after it was
+  taken.
+
+max_cards_per_candidate: 6
+
+term_blocks:
+  msi: >-
+    (TITLE_ABS:"microsatellite instability" OR
+    TITLE_ABS:"microsatellite unstable" OR TITLE_ABS:"MSI-H" OR
+    TITLE_ABS:"MSI-high" OR TITLE_ABS:"mismatch repair deficient" OR
+    TITLE_ABS:"mismatch repair-deficient" OR TITLE_ABS:"dMMR")
+  sources: >-
+    (SRC:"MED" OR SRC:"PMC" OR SRC:"PPR")
+
+templates:
+  - id: msi-dependency-title-abs
+    purpose: evidence
+    template: >-
+      TITLE_ABS:"{alias}" AND {block:msi} AND
+      (TITLE_ABS:"synthetic lethal" OR TITLE_ABS:"synthetic lethality" OR
+      TITLE_ABS:"CRISPR screen" OR TITLE_ABS:"gene dependency" OR
+      TITLE_ABS:"genetic dependency" OR TITLE_ABS:"dependency" OR
+      TITLE_ABS:"essential" OR TITLE_ABS:"vulnerability" OR
+      TITLE_ABS:"knockout" OR TITLE_ABS:"knockdown") AND {block:sources}
+    databases: [MED, PMC, PPR]
+    note: >-
+      Carried over verbatim from scope v3. The primary evidence probe: symbol
+      AND the shared MSI/dMMR block AND a dependency/essentiality term, all
+      restricted to title and abstract, over exactly the declared source
+      databases.
+  - id: msi-preprints
+    purpose: evidence
+    template: >-
+      TITLE_ABS:"{alias}" AND {block:msi} AND SRC:"PPR"
+    databases: [PPR]
+    note: >-
+      Carried over verbatim from scope v3. Preprints must be queried explicitly
+      or they are missed: three of the five strongest WRN-resistance sources in
+      dossier 0003 are bioRxiv preprints.
+  - id: ambiguity-probe
+    purpose: ambiguity
+    template: >-
+      TITLE_ABS:"{alias}" AND {block:msi} AND {block:sources}
+    databases: [MED, PMC, PPR]
+    note: >-
+      Carried over verbatim from scope v3. The mandatory symbol-ambiguity guard,
+      a superset of both evidence probes by construction.
+
+# --- the M-L6 dense recall channel -----------------------------------------
+#
+# Every parameter below was FROZEN before the recall measurement was run; the
+# gate definition and its pass marks are hashed in
+# src/lantern/literature/recall_gate.py (gate_sha256), and the research record
+# quotes that hash. Changing any of these values changes the recorded scope and
+# requires a new scope_version.
+semantic:
+  # Pinned by repo revision sha, never by tag (0006 §2.6). Params 7,567,295,488,
+  # Apache-2.0, 4096-dim, last-token pooling, normalized output — every one of
+  # those verified from the downloaded snapshot's own config files at build time
+  # by embeddings.verify_model_conventions, which raises if they disagree.
+  model_id: Qwen/Qwen3-Embedding-8B
+  model_revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  dim: 4096
+
+  # Retrieval depth over the 3,277-vector index. Brute-force cosine in DuckDB
+  # core functions, no vector index and no vss extension (ADR-0015 Decision 4).
+  top_k: 50
+
+  # Cosine similarity floor on unit-normalized vectors. Frozen at 0.50 before
+  # any similarity was observed on this corpus; a threshold tuned after seeing
+  # the evaluation set would make the gate meaningless.
+  similarity_threshold: 0.50
+
+  # The query. {alias} is the ONLY substitution, exactly as in the lexical
+  # templates, so two candidates are searched identically.
+  query_template: >-
+    Is the gene {alias} a selective genetic dependency, synthetic-lethal target
+    or therapeutic vulnerability in microsatellite-unstable (MSI-high) or
+    mismatch-repair-deficient cancer?
+
+  # Qwen3-Embedding is instruction-aware and ASYMMETRIC: the query carries
+  # "Instruct: {task}\nQuery:", the document carries no prefix at all. Both are
+  # the model's documented convention, read from its own
+  # config_sentence_transformers.json, not a LANTERN invention.
+  task_instruction: >-
+    Given a question about whether a specific human gene is a genetic dependency
+    or therapeutic vulnerability in microsatellite-unstable cancer, retrieve
+    scientific abstracts that study that gene in that context
+
+  # The admission rule's symbol requirement. A record that never names the gene
+  # cannot yield a verbatim quote naming it, so admitting it could only
+  # manufacture inconclusive outcomes, never evidence. This is a stated bound on
+  # the channel, not a hidden filter.
+  require_alias_mention: true
+
+  # The reranker is a SECOND, SEPARATELY MEASURED stage. Pinned by revision;
+  # 595,776,512 params, Apache-2.0, Qwen3ForCausalLM — metadata verified live
+  # against the Hugging Face model API on 2026-08-17 before pinning, as the
+  # dossier required.
+  reranker_model_id: Qwen/Qwen3-Reranker-0.6B
+  reranker_revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
+  rerank_keep: 20
+
+  note: >-
+    ONE CHUNK PER SOURCE: title + abstract, joined by a blank line. Stored OA
+    full text (1,812 of 3,277 records) is deliberately NOT embedded in this
+    release — the lexical arm searches TITLE_ABS only, and embedding full text
+    on one side would make the two channels incomparable on the very measurement
+    that decides whether this channel ships. Full-text embedding is future work,
+    recorded as out of scope rather than as done.
+
+alias_source: >-
+  Carried over verbatim from studies/literature-novelty-v1.yaml: hand-curated
+  from the frozen study contract studies/msi-high-discovery-001.yaml
+  (novelty_baseline.entries aliases) and dossier 0003 §5.6. No HGNC or other
+  alias-resolution service is called by this release.
+alias_coverage_gap: >-
+  ALIAS COVERAGE IS INCOMPLETE AND THIS IS RECORDED, NOT ASSUMED AWAY: aliases
+  come from a hand-curated table, so a candidate whose literature uses a synonym
+  absent from this file can be searched under a name the literature does not
+  use. The dense channel does NOT close this gap: its admission rule requires
+  the symbol or a declared alias to appear in the stored text, so an undeclared
+  synonym is invisible to both channels. Wiring an alias-resolution service
+  (HGNC) is future work.
+aliases:
+  TTC37: [SKIC3]
+  SKIC3: [TTC37]
+  NBN: [NBS1]
+  PPM1D: [WIP1]
+  ERCC4: [XPF]
+  RPL22L1: [RPL22-like 1]
+  PELO: [pelota]
+  HSD17B10: [ABAD, HADH2]
+  MRPL33: [MRP-L33]
+  EARS2: [MSE1]
+  PDS5A: [SCC-112]
+  CDAN1: [codanin-1]
+  ESPL1: [separase]
+  RNPC3: [RBM40]
+  TRNAU1AP: [SECP43]
+  PRPF39: [PRP39]
+  WDR74: [NRAP]
+  RPS23: [S23]
+
+notes:
+  - >-
+    ZERO LLM: neither the lexical checker nor the dense channel runs a
+    generative model. An embedding model is a retrieval instrument, not a
+    generator: it produces no text, asserts no fact, and its similarity score is
+    recorded as a retrieval signal and never as evidence. Stance remains the
+    review stage's job (M-L5, ADR-0016) and is stored as a StanceRecord.
+  - >-
+    SEMANTIC CHANNEL ENABLED, AND RECORDED AS SUCH: semantic_channel is
+    'enabled' on every search record this contract writes, together with the
+    channel name (which names the MODEL, not just "semantic"), the pinned
+    revision, the dimension, the depth, the threshold and the admission rule.
+    A degraded or absent channel is written down, never left implicit
+    (dossier 0006 §4.4).
+  - >-
+    THREE ARMS, RECORDED SEPARATELY: local lexical, live lexical, and local
+    dense. Hit counts are never summed into one "the literature says" number,
+    and every card records which arm retrieved it.
+  - >-
+    THE DENSE INDEX IS SNAPSHOT-BOUND. It holds vectors for exactly the 3,277
+    records of corpus release 2026-08-17-2, so it cannot contain a paper
+    published after that snapshot. This is the dossier's dense-only novelty trap
+    (0006 §2.3) and is why the LIVE lexical arm is not optional: a dense-only
+    check would silently return "no prior art" for 2024-2026 papers.
+  - >-
+    AN INDEX MAY ONLY BE QUERIED BY THE MODEL THAT BUILT IT. The embeddings file
+    carries model id, revision and dimension in its Parquet metadata, and a
+    query from a different model raises rather than joining incomparable vectors
+    (ADR-0015 Decision 4). Changing the embedding model is an index-invalidating
+    event: new corpus release, full re-embed.

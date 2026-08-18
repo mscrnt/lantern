@@ -19,11 +19,16 @@ schema (:mod:`~lantern.literature.models`), the store
 (:mod:`~lantern.literature.novelty`), with
 :mod:`~lantern.literature.check` wiring the checker over a discovery run.
 
-Nothing imported by *this* module calls an LLM or loads a model. The M-L5 review
-stage lives in :mod:`lantern.literature.extraction` and is imported explicitly by
-the caller that wants it, so the package stays LLM-free for everything else; the
-semantic channel is still M-L6. Extraction proposes quote spans and stances — it
-writes no record that has not passed the validators above.
+Nothing imported by *this* module calls an LLM or loads a model. Two subsystems
+are deliberately left out of these imports and must be reached explicitly by the
+caller that wants them, so the package stays LLM-free and torch-free by default:
+the M-L5 review stage (:mod:`lantern.literature.extraction`), and the M-L6
+semantic recall channel (:mod:`lantern.literature.embeddings`,
+:mod:`lantern.literature.semantic`, :mod:`lantern.literature.recall_gate`), whose
+GPU chain is an optional install extra. Extraction proposes quote spans and
+stances — it writes no record that has not passed the validators above. The
+semantic channel proposes RETRIEVALS only: its hits pass the same verbatim-quote
+test as a lexical hit, and a similarity score is never evidence.
 """
 
 from lantern.literature.models import (

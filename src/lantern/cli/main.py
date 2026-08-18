@@ -15,6 +15,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import typer
 from rich.console import Console
@@ -527,6 +528,103 @@ def literature_seed(
         console.print("[yellow]Dry run: nothing written to the store.[/yellow]")
 
 
+def _open_semantic_channel(data_root: Path, config_path: Path) -> tuple[Any, Any]:
+    """Load the pinned embedder and open the dense channel for a check run.
+
+    Returns the channel and the DuckDB handle the caller must close. Kept out of
+    the command body so the GPU imports stay local to the ``--semantic`` path.
+    """
+    from lantern.literature.embeddings import (
+        QWEN3_EMBEDDING_8B,
+        SentenceTransformerEmbedder,
+    )
+    from lantern.literature.novelty import load_novelty_config
+    from lantern.literature.semantic import SemanticChannel, SemanticChannelConfig
+    from lantern.literature.store import LiteratureStore
+    from lantern.storage import DuckDBStore
+
+    config = load_novelty_config(config_path)
+    if config.semantic is None:
+        raise ValueError(
+            f"--semantic was requested but {config_path} carries no `semantic:` block. "
+            "The channel's parameters are a frozen part of the contract, never a "
+            "command-line default."
+        )
+    store = LiteratureStore(data_root, corpus_release=config.corpus_release)
+    embedder = SentenceTransformerEmbedder(QWEN3_EMBEDDING_8B, device="cuda", batch_size=8)
+    duck = DuckDBStore(data_root / "lantern.duckdb")
+    channel = SemanticChannel(
+        store=store,
+        duck=duck,
+        embedder=embedder,
+        sources=store.read_sources(),
+        config=SemanticChannelConfig.from_spec(config.semantic),
+    )
+    return channel, duck
+
+
+@literature_app.command("embed")
+def literature_embed(
+    corpus_release: str = typer.Option(
+        ..., "--corpus-release", help="Corpus release to embed, e.g. 2026-08-17-2."
+    ),
+    batch_size: int = typer.Option(16, "--batch-size", help="GPU batch size."),
+    max_seq_length: int = typer.Option(
+        2048, "--max-seq-length", help="Token cap per chunk; the truncation policy is recorded."
+    ),
+    device: str = typer.Option("cuda", "--device", help="Torch device for the embedder."),
+) -> None:
+    """Build the OPTIONAL dense retrieval index for one corpus release (M-L6).
+
+    Needs the GPU extra (`uv sync --extra gpu`). Everything else in LANTERN —
+    including the complete lexical novelty check — runs without it, and a
+    missing extra is reported as such rather than silently degraded.
+    """
+    from lantern.literature.embeddings import (  # local import: keeps CLI startup light
+        QWEN3_EMBEDDING_8B,
+        EmbeddingBackendUnavailableError,
+        SentenceTransformerEmbedder,
+        build_corpus_index,
+    )
+    from lantern.literature.store import LiteratureStore
+
+    settings = load_settings()
+    store = LiteratureStore(settings.data_dir, corpus_release=corpus_release)
+    try:
+        embedder = SentenceTransformerEmbedder(
+            QWEN3_EMBEDDING_8B, device=device, batch_size=batch_size
+        )
+        embedder._model.max_seq_length = max_seq_length
+        report = build_corpus_index(store, embedder)
+    except (EmbeddingBackendUnavailableError, ValueError, OSError) as exc:
+        console.print(f"[red]error:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    payload = report.as_dict()
+    table = Table(title=f"Dense index built ({corpus_release})")
+    table.add_column("Field", style="bold")
+    table.add_column("Value")
+    for key in (
+        "model_id",
+        "model_revision",
+        "dim",
+        "normalized",
+        "device",
+        "dtype",
+        "n_chunks",
+        "n_skipped",
+        "wall_clock_seconds",
+        "chunks_per_second",
+        "peak_vram_allocated_gib",
+    ):
+        table.add_row(key, str(payload[key]))
+    console.print(table)
+    console.print(
+        "An index may only be queried by the model that built it: model id, "
+        "revision and dimension are recorded in the Parquet file metadata, and a "
+        "cross-model query raises rather than joining incomparable vectors."
+    )
+
+
 @literature_app.command("check")
 def literature_check(
     run_id: str = typer.Argument(..., help="Discovery run id to check, e.g. 2026-08-17-...-012."),
@@ -537,6 +635,15 @@ def literature_check(
         True,
         "--live/--offline",
         help="Query Europe PMC live in addition to the local corpus snapshot.",
+    ),
+    semantic: bool = typer.Option(
+        False,
+        "--semantic/--no-semantic",
+        help=(
+            "Enable the OPTIONAL dense recall channel (M-L6). Off by default: it "
+            "needs the GPU extra and a built index, and the lexical check is "
+            "complete without it."
+        ),
     ),
 ) -> None:
     """Check a discovery run's candidates against the literature, mutating nothing.
@@ -552,6 +659,7 @@ def literature_check(
         LiteratureCheckError,
         run_literature_check,
     )
+    from lantern.literature.embeddings import EmbeddingBackendUnavailableError
 
     settings = load_settings()
     config_path = (
@@ -565,17 +673,34 @@ def literature_check(
 
         client = EuropePmcClient()
     console.print(Panel.fit(f"[bold yellow]{CHECK_BANNER}[/bold yellow]"))
+    channel = None
+    duck = None
     try:
+        if semantic:
+            channel, duck = _open_semantic_channel(settings.data_dir, config_path)
         summary = run_literature_check(
             run_id,
             data_root=settings.data_dir,
             runs_root=settings.runs_dir,
             config_path=config_path,
             client=client,
+            semantic=channel,
         )
-    except (LiteratureCheckError, RunError, ValueError, FileNotFoundError, OSError) as exc:
+    except (
+        LiteratureCheckError,
+        EmbeddingBackendUnavailableError,
+        RunError,
+        ValueError,
+        FileNotFoundError,
+        OSError,
+    ) as exc:
+        # A missing GPU extra is a degradation to REPORT, not a traceback: the
+        # lexical check is complete without it (CLAUDE.md "Local Models").
         console.print(f"[red]error:[/red] {exc}")
         raise typer.Exit(code=1) from exc
+    finally:
+        if duck is not None:
+            duck.close()
     console.print(f"[bold]Run completed:[/bold] {summary.run_id}")
     console.print(
         f"Checked {summary.n_candidates} candidate(s) of {summary.source_run_id} "
@@ -599,6 +724,16 @@ def literature_check(
             str(len(result.cards)),
         )
     console.print(table)
+    console.print(
+        "Semantic recall channel: "
+        + (
+            "[bold]ENABLED[/bold] — its model, revision, dimension, depth, "
+            "threshold and admission rule are recorded on every search record, and "
+            "every card names the arm that retrieved it."
+            if summary.semantic_arm
+            else "disabled (recorded as disabled on every search record)."
+        )
+    )
     console.print(f"Report:  {summary.report_path}")
     console.print(f"Results: {summary.json_path}")
     console.print(f"Checked run {summary.source_run_id} was NOT modified.")
