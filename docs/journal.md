@@ -203,3 +203,13 @@ Ran the correction I owed after the honest-assessment review. Criterion frozen (
 - **Root cause is mine:** the benchmark dossier recorded that Dempster 2019/Pacini 2021 restrict to selective genes before testing, and I did not carry that into the discovery contract. Fix: `essential_fraction` becomes a frozen guardrail with the stratum recorded on every card.
 - **A re-scan is NOT the productive next step** — this diagnostic already shows no novel S1 hit exists at current thresholds. What is needed is different *evidence* (human-tumour validation, or the TA-repeat mechanistic axis), not another pass over the same matrix.
 - Report: `docs/research/0010-selectivity-diagnostic.md`.
+
+## 2026-08-18 — Study 0011, the decisive test: the MSI-CRISPR well is dry (and a previously UNTESTABLE claim is now reproduced)
+
+Pre-registration frozen (sha `ff6c9ad8660eee30`) before any gene statistic was computed. Replaced the binary MSI proxy with the continuous mechanistic axis — microsatellite deletion burden from the already-vendored Ghandi supplement, which had been sitting in `data/raw/` unused since 2026-08-16.
+
+- **Stage 0 closes an open evidence layer.** Study 0001 marked Chan's burden correlation UNTESTABLE ("not in the pinned files"). It was in our own vendored supplement. Measured: **rho = −0.685, n = 54** vs published **−0.74, n = 54** — cohort size exact, direction and magnitude agree. Pre-registered gate PASSED → REPRODUCED-DIRECTION.
+- **Stage 1: WRN ranks 1 of 15,307 selective genes** on the continuous axis. 8 hits by the frozen rule.
+- **Stage 3 disqualifies 7 of 8.** None of TCHHL1/GABRB1/ILDR2/ARHGEF12/SERPINB3/CYP2B6/VWA5B2 is depleted in a **single** one of 54 MSI lines (entire range inside sd ≈ 0.08–0.13) — Spearman was ranking noise. Burden is lineage-confounded (Kruskal p = 0.0017), and 5 of the 7 have lineage-driven effects: tissue-restricted genes (hair protein, GABA-A subunit, cytochrome P450) carry lineage-patterned noise, lineage tracks burden. WRN by contrast kills in 27/54 lines, min −3.71.
+- **Only WRN survives.** Two independent framings — binary lineage-adjusted (0005→0010) and continuous-burden (0011) — converge: **for MSI-selective target discovery, DepMap 24Q4 CRISPR is mined out.** A statement about this resource/cohort/modality, not about nature.
+- Report: `docs/research/0011-burden-axis.md`. Verdict on the program: the instrument works and keeps falsifying its own outputs; this dataset has no novel selective target left to give.
