@@ -32,6 +32,7 @@ never a treatment.
 | [0005](0005-msi-high-discovery-001.md) | **MSI-high selective dependencies and drug-sensitivity links** (`msi-high-discovery`) | Lineage-adjusted CRISPR scan (primary) + DRIVE RNAi corroboration + PRISM 19Q4 AUC drug link, pan-cancer cell lines only | Executed; [report](0005-msi-high-discovery-001-report.md) |
 | [0006](0006-literature-subsystem-groundwork.md) | **Literature subsystem groundwork** | Planning dossier for the literature/novelty agent that Discovery Mode v1 deliberately does without | Planning |
 | [0007](0007-literature-check-001.md) | **Literature novelty check 001** (`literature-novelty-v1`, scope `v3-lexical-europepmc`) | M-L4 lexical check of the 0005 candidate slate against corpus release `2026-08-17-2`: 4 × KNOWN-BASELINE, 11 × NOVELTY-CHECKED-NEGATIVE (recorded scopes, never novelty claims); zero LLM | Executed; run `2026-08-17-literature-check-016` |
+| [0008](0008-ml5-extraction-gate.md) | **M-L5 extraction stage and its fixture gate** | **Instrument-qualification record, not a study**: measurements of the pinned LLM on 23 hand-labelled passages, against thresholds frozen before evaluation. No biological result, no novelty claim, nothing persisted | Executed; gate PASSED ([ADR-0016](../adr/0016-llm-provider-strategy.md) revision) |
 
 Discovery Mode v1 makes **no novelty claim**: it checks candidates only against
 the frozen dossier baseline, so an unmatched candidate is `UNCHECKED-NOVEL`,

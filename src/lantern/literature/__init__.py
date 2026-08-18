@@ -18,8 +18,12 @@ schema (:mod:`~lantern.literature.models`), the store
 (:mod:`~lantern.literature.seed`) and the lexical novelty checker
 (:mod:`~lantern.literature.novelty`), with
 :mod:`~lantern.literature.check` wiring the checker over a discovery run.
-Nothing here calls an LLM or loads a model: the review stage and the semantic
-channel are M-L5..M-L7.
+
+Nothing imported by *this* module calls an LLM or loads a model. The M-L5 review
+stage lives in :mod:`lantern.literature.extraction` and is imported explicitly by
+the caller that wants it, so the package stays LLM-free for everything else; the
+semantic channel is still M-L6. Extraction proposes quote spans and stances — it
+writes no record that has not passed the validators above.
 """
 
 from lantern.literature.models import (

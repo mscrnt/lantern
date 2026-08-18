@@ -21,6 +21,7 @@ dependencies = [
     "matplotlib>=3.9",
     "openpyxl>=3.1.5",
     "inmoose>=0.9.1",
+    "pydantic-ai-slim[openai]==2.31.1",
 ]
 
 [project.scripts]
@@ -62,4 +63,11 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q --strict-markers"
+# -m "not llm_gate" keeps the default suite OFFLINE: a developer with a
+# populated .env must not silently hit a network endpoint on every test run.
+# The gate is opt-in and additionally skips itself when nothing is configured:
+#   LANTERN_LLM_BASE_URL=... LANTERN_LLM_MODEL=... pytest -m llm_gate
+addopts = "-q --strict-markers -m 'not llm_gate'"
+markers = [
+    "llm_gate: hits a live LLM endpoint; deselected by default, skipped unless configured",
+]
