@@ -190,3 +190,16 @@ Consequence for the design: the five hand-labelled probe cases become the seed o
 - Hardware, measured on the 5090: torch 2.13.0+cu130, sm_120 confirmed by executing a BF16 matmul (not inferred); 3,277/3,277 chunks embedded in 123.4 s (26.6/s); **peak VRAM 21.94 GiB — the dossier's params×2 estimate understated it by ~7.8 GiB** (recorded). Pinned Qwen3-Embedding-8B @ 1d8ad4ca, dim 4096, last-token pooling, top-k 50, threshold 0.50.
 - GPU deps are an OPTIONAL extra per CLAUDE.md: 645 tests green with torch ABSENT; `--semantic` without the extra prints a typed error. Channel default-off. Report: `docs/research/0009-ml6-semantic-channel.md`; ADR-0015 amended in place.
 - Open/UNVERIFIED: MedCPT second recall arm not built; degradation rungs 2-4 unexercised; full-text embedding out of scope (parity with the lexical TITLE_ABS arm); WRN's dense set saturated top-k=50.
+
+## 2026-08-18 — Selectivity diagnostic: the candidate slate does not survive it
+
+Ran the correction I owed after the honest-assessment review. Criterion frozen (sha `e5751c29d2bd2cd7`) and calibrated on the published positives BEFORE any candidate stratum was computed; instrument validated (WRN 0.044, RPL22L1 0.075, both S1 as pre-declared).
+
+- **Zero novel selective candidates.** Of 19 direction-concordant moderated hits, only **2** are selective (S1, essential in ≤10% of lines): `WRN` and `RPL22L1` — both already published. Every previously-unchecked candidate is S2 (context-essential, 8) or S3 (pan-essential, 5).
+- **The former lead is pan-essential.** RNPC3 has essential_fraction **0.999** (mean effect −1.605 across all 1,178 lines) — it kills essentially every cell line, so its MSI differential is not a therapeutic hypothesis. TRNAU1AP is S2 (0.166), the most selective of the unchecked set but not S1.
+- **Hits are 8.1× depleted of selective genes** (S1 = 85.5% of the tested universe but 2/19 of hits; binomial p = 7.05e−13) — the signature of differential sensitivity to essential-gene knockout rather than specific MSI vulnerability.
+- **Publishedness ≠ selectivity** (pre-declared and confirmed): PELO is S2 (0.775), DHX9 is S3 (0.992). Real published MSI dependencies can lack a therapeutic window.
+- Global-shift confounder checked separately and largely exonerated: MSI lines are only −0.0024 more sensitive across all ~17.9k genes (p=0.011) — ~1% of candidate effect sizes.
+- **Root cause is mine:** the benchmark dossier recorded that Dempster 2019/Pacini 2021 restrict to selective genes before testing, and I did not carry that into the discovery contract. Fix: `essential_fraction` becomes a frozen guardrail with the stratum recorded on every card.
+- **A re-scan is NOT the productive next step** — this diagnostic already shows no novel S1 hit exists at current thresholds. What is needed is different *evidence* (human-tumour validation, or the TA-repeat mechanistic axis), not another pass over the same matrix.
+- Report: `docs/research/0010-selectivity-diagnostic.md`.
